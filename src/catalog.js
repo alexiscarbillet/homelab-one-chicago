@@ -1,0 +1,248 @@
+const SERIES_ORDER = new Map([
+  ["med", 0],
+  ["fire", 1],
+  ["pd", 2]
+]);
+
+function validateCrossovers(crossovers, episodesByKey) {
+  if (!Array.isArray(crossovers)) {
+    throw new Error("The crossover map must be an array.");
+  }
+
+  const eventIds = new Set();
+  const mappedEpisodes = new Set();
+  return crossovers.map((event) => {
+    if (!event || typeof event.id !== "string" ||
+        !/^[a-z0-9][a-z0-9-]{0,79}$/.test(event.id) ||
+        eventIds.has(event.id) || typeof event.title !== "string" ||
+        event.title.trim().length === 0 || event.title.length > 120 ||
+        typeof event.sourceUrl !== "string" ||
+        new URL(event.sourceUrl).hostname !== "en.wikipedia.org" ||
+        !event.sourceUrl.startsWith("https://") ||
+        !Array.isArray(event.episodes) || event.episodes.length < 2) {
+      throw new Error("The crossover map contains an invalid event.");
+    }
+    eventIds.add(event.id);
+
+    const positions = new Set();
+    const entries = event.episodes.map((reference) => {
+      if (!reference || typeof reference.series !== "string" ||
+          !Number.isSafeInteger(reference.season) || reference.season < 1 ||
+          !Number.isSafeInteger(reference.number) || reference.number < 1 ||
+          typeof reference.title !== "string" ||
+          !Number.isSafeInteger(reference.position) || reference.position < 1 ||
+          positions.has(reference.position)) {
+        throw new Error(`Crossover "${event.id}" contains an invalid episode reference.`);
+      }
+      positions.add(reference.position);
+      const key = `${reference.series}:${reference.season}:${reference.number}`;
+      const episode = episodesByKey.get(key);
+      if (!episode || episode.name !== reference.title) {
+        throw new Error(`Crossover "${event.id}" could not match ${key} "${reference.title}".`);
+      }
+      if (mappedEpisodes.has(episode.tvmazeId)) {
+        throw new Error(`Episode ${key} appears in multiple crossover positions.`);
+      }
+      mappedEpisodes.add(episode.tvmazeId);
+      return { episodeId: episode.tvmazeId, position: reference.position };
+    });
+    const orderedPositions = [...positions].sort((a, b) => a - b);
+    if (orderedPositions.length !== entries.length ||
+        orderedPositions.some((position, index) => position !== index + 1)) {
+      throw new Error(`Crossover "${event.id}" positions must be consecutive, starting at 1.`);
+    }
+    return { id: event.id, title: event.title.trim(), sourceUrl: event.sourceUrl, episodes: entries };
+  });
+}
+
+export function replaceEpisodeCatalog(database, shows, crossovers, importedAt = new Date()) {
+  if (!Array.isArray(shows) || shows.length !== 3) {
+    throw new Error("The catalog must contain Chicago Fire, Chicago P.D., and Chicago Med.");
+  }
+  const seriesKeys = new Set(shows.map((show) => show.key));
+  if (seriesKeys.size !== 3 || !["fire", "pd", "med"].every((key) => seriesKeys.has(key))) {
+    throw new Error("The catalog must contain exactly Chicago Fire, Chicago P.D., and Chicago Med.");
+  }
+  const episodes = shows.flatMap((show) => show.episodes);
+  const episodesByKey = new Map();
+  const tvmazeIds = new Set();
+  for (const episode of episodes) {
+    const key = `${episode.series}:${episode.season}:${episode.number}`;
+    if (!SERIES_ORDER.has(episode.series) || episodesByKey.has(key) ||
+        tvmazeIds.has(episode.tvmazeId)) {
+      throw new Error(`The episode catalog contains a duplicate or unknown episode: ${key}.`);
+    }
+    episodesByKey.set(key, episode);
+    tvmazeIds.add(episode.tvmazeId);
+  }
+  const validatedCrossovers = validateCrossovers(crossovers, episodesByKey);
+  const timestamp = importedAt.toISOString();
+
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    const upsertShow = database.prepare(`
+      INSERT INTO shows(series_key, tvmaze_id, name, url, updated_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(series_key) DO UPDATE SET
+        tvmaze_id = excluded.tvmaze_id,
+        name = excluded.name,
+        url = excluded.url,
+        updated_at = excluded.updated_at
+    `);
+    const deactivateEpisodes = database.prepare("UPDATE episodes SET active = 0");
+    deactivateEpisodes.run();
+
+    for (const show of shows) {
+      upsertShow.run(show.key, show.id, show.name, show.url, timestamp);
+    }
+
+    const upsertEpisode = database.prepare(`
+      INSERT INTO episodes(
+        tvmaze_id, series_key, season, number, name, airdate, airtime,
+        airstamp, runtime, url, active
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+      ON CONFLICT(tvmaze_id) DO UPDATE SET
+        series_key = excluded.series_key,
+        season = excluded.season,
+        number = excluded.number,
+        name = excluded.name,
+        airdate = excluded.airdate,
+        airtime = excluded.airtime,
+        airstamp = excluded.airstamp,
+        runtime = excluded.runtime,
+        url = excluded.url,
+        active = 1
+    `);
+    for (const episode of episodes) {
+      upsertEpisode.run(
+        episode.tvmazeId,
+        episode.series,
+        episode.season,
+        episode.number,
+        episode.name,
+        episode.airdate,
+        episode.airtime,
+        episode.airstamp,
+        episode.runtime,
+        episode.url
+      );
+    }
+
+    database.prepare("DELETE FROM crossover_events").run();
+    const addEvent = database.prepare(
+      "INSERT INTO crossover_events(id, title, source_url) VALUES (?, ?, ?)"
+    );
+    const addEventEpisode = database.prepare(`
+      INSERT INTO crossover_episodes(event_id, episode_id, position)
+      VALUES (?, ?, ?)
+    `);
+    for (const event of validatedCrossovers) {
+      addEvent.run(event.id, event.title, event.sourceUrl);
+      for (const episode of event.episodes) {
+        addEventEpisode.run(event.id, episode.episodeId, episode.position);
+      }
+    }
+
+    database.prepare(`
+      INSERT INTO catalog_state(id, imported_at, episode_count)
+      VALUES (1, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        imported_at = excluded.imported_at,
+        episode_count = excluded.episode_count
+    `).run(timestamp, episodes.length);
+    database.exec("COMMIT");
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  }
+
+  return { episodeCount: episodes.length, crossoverCount: validatedCrossovers.length };
+}
+
+export function listOrderedEpisodes(database) {
+  const rows = database.prepare(`
+    SELECT
+      e.tvmaze_id, e.series_key, s.name AS series_name, e.season, e.number,
+      e.name, e.airdate, e.airtime, e.airstamp, e.url, e.watched_at,
+      ce.id AS crossover_id, ce.title AS crossover_title,
+      ce.source_url AS crossover_source_url, cep.position AS crossover_position
+    FROM episodes e
+    JOIN shows s ON s.series_key = e.series_key
+    LEFT JOIN crossover_episodes cep ON cep.episode_id = e.tvmaze_id
+    LEFT JOIN crossover_events ce ON ce.id = cep.event_id
+    WHERE e.active = 1
+  `).all();
+
+  rows.sort((a, b) => {
+    const airdateOrder = a.airdate.localeCompare(b.airdate);
+    if (airdateOrder !== 0) {
+      return airdateOrder;
+    }
+    if (a.crossover_id && a.crossover_id === b.crossover_id) {
+      return a.crossover_position - b.crossover_position;
+    }
+    const timeA = a.airstamp ?? `${a.airdate}T${a.airtime ?? "23:59"}:00`;
+    const timeB = b.airstamp ?? `${b.airdate}T${b.airtime ?? "23:59"}:00`;
+    const timeOrder = timeA.localeCompare(timeB);
+    if (timeOrder !== 0) {
+      return timeOrder;
+    }
+    const seriesOrder = SERIES_ORDER.get(a.series_key) - SERIES_ORDER.get(b.series_key);
+    return seriesOrder || a.season - b.season || a.number - b.number;
+  });
+
+  return rows.map((row, index) => ({
+    id: row.tvmaze_id,
+    series: row.series_key,
+    seriesName: row.series_name,
+    season: row.season,
+    number: row.number,
+    name: row.name,
+    airdate: row.airdate,
+    airtime: row.airtime,
+    tvmazeUrl: row.url,
+    watchedAt: row.watched_at,
+    overallPosition: index + 1,
+    crossover: row.crossover_id ? {
+      id: row.crossover_id,
+      title: row.crossover_title,
+      sourceUrl: row.crossover_source_url,
+      position: row.crossover_position
+    } : null
+  }));
+}
+
+export function getProgress(database) {
+  const episodes = listOrderedEpisodes(database);
+  const series = ["fire", "pd", "med"].map((key) => {
+    const matching = episodes.filter((episode) => episode.series === key);
+    const watched = matching.filter((episode) => episode.watchedAt !== null).length;
+    return {
+      key,
+      name: matching[0]?.seriesName ?? ({
+        fire: "Chicago Fire",
+        pd: "Chicago P.D.",
+        med: "Chicago Med"
+      })[key],
+      watched,
+      total: matching.length,
+      percent: matching.length === 0 ? 0 : Math.round((watched / matching.length) * 100)
+    };
+  });
+  const watched = episodes.filter((episode) => episode.watchedAt !== null).length;
+  const state = database.prepare(
+    "SELECT imported_at, episode_count FROM catalog_state WHERE id = 1"
+  ).get();
+  return {
+    overall: {
+      watched,
+      total: episodes.length,
+      percent: episodes.length === 0 ? 0 : Math.round((watched / episodes.length) * 100)
+    },
+    series,
+    nextEpisode: episodes.find((episode) => episode.watchedAt === null) ?? null,
+    importedAt: state?.imported_at ?? null,
+    importedEpisodeCount: state?.episode_count ?? 0
+  };
+}

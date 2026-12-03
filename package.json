@@ -1,0 +1,14 @@
+{
+  "name": "homelab-one-chicago",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "sync": "node scripts/sync-episodes.js",
+    "test": "node --test"
+  }
+}

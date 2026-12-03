@@ -1,0 +1,7 @@
+.git
+.github
+data/*.sqlite
+node_modules
+test
+README.md
+.env

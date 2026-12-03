@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101a22">
+    <title>One Chicago | Homelab</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="site-header">
+        <a class="brand" href="/" aria-label="Homelab One Chicago">
+          <span class="brand-mark" aria-hidden="true">OC</span>
+          <span>one <strong>chicago</strong></span>
+        </a>
+        <span class="catalog-status" id="catalog-status" aria-live="polite"></span>
+      </header>
+
+      <main>
+        <section class="intro">
+          <p class="eyebrow">Chicago Fire · Chicago P.D. · Chicago Med</p>
+          <h1>One city.<br><span>One watch order.</span></h1>
+          <p class="intro-copy">Follow the whole story in original airdate order. Your progress stays on this homelab.</p>
+        </section>
+
+        <p class="page-error" id="page-error" role="alert"></p>
+
+        <section class="next-panel" aria-labelledby="next-heading">
+          <div class="next-copy">
+            <p class="eyebrow">Up next</p>
+            <h2 id="next-heading">Loading your next episode…</h2>
+            <p id="next-details" class="muted"></p>
+          </div>
+          <div class="next-actions">
+            <button class="button button-roku" id="launch-roku" type="button" disabled>
+              Open channel on Roku
+            </button>
+            <button class="button button-primary" id="mark-next" type="button" disabled>
+              Mark as watched
+            </button>
+          </div>
+          <p class="roku-note" id="roku-note">
+            Roku opens the configured channel; choose the episode on your TV.
+          </p>
+        </section>
+        <p class="roku-message" id="roku-message" role="status" aria-live="polite"></p>
+
+        <section class="overall-progress" aria-labelledby="overall-heading">
+          <div class="progress-heading">
+            <div>
+              <p class="eyebrow">Your journey</p>
+              <h2 id="overall-heading">Overall progress</h2>
+            </div>
+            <div class="overall-count" id="overall-count">—</div>
+          </div>
+          <div class="progress-track" role="progressbar" aria-label="Overall watch progress"
+               aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="overall-bar">
+            <span></span>
+          </div>
+          <div class="series-progress" id="series-progress"></div>
+        </section>
+
+        <section class="episodes-section" aria-labelledby="episodes-heading">
+          <div class="episodes-heading">
+            <div>
+              <p class="eyebrow">The complete chronology</p>
+              <h2 id="episodes-heading">Episodes</h2>
+            </div>
+            <button class="button button-quiet" id="reset-progress" type="button">Reset progress</button>
+          </div>
+
+          <div class="filters">
+            <label>
+              <span>Series</span>
+              <select id="series-filter">
+                <option value="all">All three</option>
+                <option value="fire">Chicago Fire</option>
+                <option value="pd">Chicago P.D.</option>
+                <option value="med">Chicago Med</option>
+              </select>
+            </label>
+            <label>
+              <span>Watch status</span>
+              <select id="status-filter">
+                <option value="all">All episodes</option>
+                <option value="unwatched">Not watched</option>
+                <option value="watched">Watched</option>
+              </select>
+            </label>
+            <label class="search-filter">
+              <span>Find an episode</span>
+              <input id="search-filter" type="search" maxlength="100" placeholder="Title or episode number">
+            </label>
+          </div>
+
+          <p class="result-count" id="result-count" aria-live="polite"></p>
+          <div class="episode-list" id="episode-list" aria-live="polite"></div>
+          <section class="empty-state" id="empty-state" hidden>
+            <span class="empty-mark" aria-hidden="true">✦</span>
+            <h3>No episodes in the catalog yet.</h3>
+            <p>Run <code>npm run sync</code> from the app directory to import aired episodes from TVMaze.</p>
+          </section>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        Episode metadata from <a href="https://www.tvmaze.com/api" target="_blank" rel="noopener noreferrer">TVMaze</a>.
+        Crossover order is curated locally.
+      </footer>
+    </div>
+  </body>
+</html>

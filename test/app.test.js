@@ -1,0 +1,224 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { once } from "node:events";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { replaceEpisodeCatalog } from "../src/catalog.js";
+import { createApp } from "../src/app.js";
+import { createDatabase } from "../src/database.js";
+import { createRokuConfig } from "../src/roku.js";
+
+const FIXTURE_SHOWS = [
+  {
+    key: "fire",
+    id: 59,
+    name: "Chicago Fire",
+    url: "https://www.tvmaze.com/shows/59/chicago-fire",
+    episodes: [{
+      tvmazeId: 1001, series: "fire", season: 1, number: 1, name: "First Fire",
+      airdate: "2020-01-01", airtime: "20:00", airstamp: "2020-01-02T01:00:00.000Z",
+      runtime: 60, url: "https://www.tvmaze.com/episodes/1001/first-fire"
+    }, {
+      tvmazeId: 1002, series: "fire", season: 1, number: 2, name: "Second Fire",
+      airdate: "2020-01-02", airtime: "20:00", airstamp: "2020-01-03T01:00:00.000Z",
+      runtime: 60, url: "https://www.tvmaze.com/episodes/1002/second-fire"
+    }]
+  },
+  {
+    key: "pd",
+    id: 56,
+    name: "Chicago P.D.",
+    url: "https://www.tvmaze.com/shows/56/chicago-pd",
+    episodes: [{
+      tvmazeId: 2001, series: "pd", season: 1, number: 1, name: "First P.D.",
+      airdate: "2020-01-01", airtime: "22:00", airstamp: "2020-01-02T03:00:00.000Z",
+      runtime: 60, url: "https://www.tvmaze.com/episodes/2001/first-pd"
+    }]
+  },
+  {
+    key: "med",
+    id: 2246,
+    name: "Chicago Med",
+    url: "https://www.tvmaze.com/shows/2246/chicago-med",
+    episodes: [{
+      tvmazeId: 3001, series: "med", season: 1, number: 1, name: "First Med",
+      airdate: "2020-01-01", airtime: "21:00", airstamp: "2020-01-02T02:00:00.000Z",
+      runtime: 60, url: "https://www.tvmaze.com/episodes/3001/first-med"
+    }]
+  }
+];
+
+async function startApp(t, { rokuConfig, fetchImpl } = {}) {
+  const directory = await mkdtemp(join(tmpdir(), "one-chicago-test-"));
+  const dbPath = join(directory, "one-chicago.sqlite");
+  const database = createDatabase(dbPath);
+  replaceEpisodeCatalog(database, FIXTURE_SHOWS, []);
+  database.close();
+
+  const server = createApp({
+    dbPath,
+    rokuConfig: rokuConfig ?? createRokuConfig({}),
+    ...(fetchImpl ? { fetchImpl } : {})
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  t.after(async () => {
+    await new Promise((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+    await rm(directory, { recursive: true, force: true });
+  });
+  return `http://127.0.0.1:${address.port}`;
+}
+
+async function request(baseUrl, path, options = {}) {
+  const headers = {
+    ...(options.body ? { "Content-Type": "application/json" } : {}),
+    ...(["POST", "PUT"].includes(options.method)
+      ? { "X-One-Chicago-Action": "1" }
+      : {}),
+    ...options.headers
+  };
+  const response = await fetch(`${baseUrl}${path}`, { ...options, headers });
+  const body = response.headers.get("content-type")?.includes("application/json")
+    ? await response.json()
+    : await response.text();
+  return { response, body };
+}
+
+test("serves chronological episodes and per-series and overall progress", async (t) => {
+  const baseUrl = await startApp(t);
+  const episodes = await request(baseUrl, "/api/episodes");
+  const progress = await request(baseUrl, "/api/progress");
+
+  assert.deepEqual(
+    episodes.body.episodes.slice(0, 3).map((episode) => episode.name),
+    ["First Fire", "First Med", "First P.D."]
+  );
+  assert.equal(progress.body.overall.total, 4);
+  assert.equal(progress.body.overall.watched, 0);
+  assert.equal(progress.body.nextEpisode.name, "First Fire");
+  assert.deepEqual(
+    progress.body.series.map((series) => [series.key, series.total]),
+    [["fire", 2], ["pd", 1], ["med", 1]]
+  );
+});
+
+test("updates, corrects, filters, and resets watch progress", async (t) => {
+  const baseUrl = await startApp(t);
+  const markWatched = await request(baseUrl, "/api/episodes/1001/progress", {
+    method: "PUT",
+    body: JSON.stringify({ watched: true })
+  });
+  const filtered = await request(baseUrl, "/api/episodes?show=fire&status=unwatched");
+  const corrected = await request(baseUrl, "/api/episodes/1001/progress", {
+    method: "PUT",
+    body: JSON.stringify({ watched: false })
+  });
+  const reset = await request(baseUrl, "/api/progress/reset", { method: "POST" });
+
+  assert.equal(markWatched.body.progress.overall.watched, 1);
+  assert.equal(markWatched.body.progress.nextEpisode.name, "First Med");
+  assert.deepEqual(filtered.body.episodes.map((episode) => episode.name), ["Second Fire"]);
+  assert.equal(corrected.body.progress.nextEpisode.name, "First Fire");
+  assert.equal(reset.body.progress.overall.watched, 0);
+});
+
+test("requires a same-app action header and validates progress input", async (t) => {
+  const baseUrl = await startApp(t);
+  const noHeader = await fetch(`${baseUrl}/api/progress/reset`, { method: "POST" });
+  const badPayload = await request(baseUrl, "/api/episodes/1001/progress", {
+    method: "PUT",
+    body: JSON.stringify({ watched: "yes" })
+  });
+
+  assert.equal(noHeader.status, 403);
+  assert.equal(badPayload.response.status, 400);
+});
+
+test("launches only the configured Roku channel", async (t) => {
+  const requests = [];
+  const rokuConfig = createRokuConfig({
+    ROKU_HOST: "192.168.1.50",
+    ROKU_CHANNEL_ID: "151908",
+    ROKU_CHANNEL_NAME: "Peacock"
+  });
+  const baseUrl = await startApp(t, {
+    rokuConfig,
+    fetchImpl: async (url, options) => {
+      requests.push({ url, options });
+      return new Response("", { status: 200 });
+    }
+  });
+  const launch = await request(baseUrl, "/api/roku/launch", { method: "POST" });
+
+  assert.equal(launch.response.status, 200);
+  assert.deepEqual(launch.body, { launched: true, channelName: "Peacock" });
+  assert.equal(requests[0].url, "http://192.168.1.50:8060/launch/151908");
+  assert.equal(requests[0].options.method, "POST");
+});
+
+test("reports an unreachable Roku without leaking errors in metrics", async (t) => {
+  const rokuConfig = createRokuConfig({
+    ROKU_HOST: "192.168.1.50",
+    ROKU_CHANNEL_ID: "151908"
+  });
+  const baseUrl = await startApp(t, {
+    rokuConfig,
+    fetchImpl: async () => {
+      throw new Error("private device address must not be logged");
+    }
+  });
+  const launch = await request(baseUrl, "/api/roku/launch", { method: "POST" });
+  const metrics = await request(baseUrl, "/metrics");
+
+  assert.equal(launch.response.status, 502);
+  assert.equal(launch.body.error, "The Roku device could not be reached.");
+  assert.match(metrics.body, /homelab_one_chicago_roku_up 0/);
+  assert.match(metrics.body, /homelab_one_chicago_roku_power_on -1/);
+  assert.doesNotMatch(metrics.body, /192\.168\.1\.50|private device address/);
+});
+
+test("exposes Roku power, active app, and Wi-Fi metrics", async (t) => {
+  const rokuConfig = createRokuConfig({
+    ROKU_HOST: "roku.home.arpa",
+    ROKU_CHANNEL_ID: "151908"
+  });
+  const fetchImpl = async (url) => {
+    if (url.endsWith("/query/device-info")) {
+      return new Response("<device-info><power-mode>PowerOn</power-mode></device-info>");
+    }
+    if (url.endsWith("/query/active-app")) {
+      return new Response('<active-app><app id="12">Peacock &amp; TV</app></active-app>');
+    }
+    return new Response("<wifi-interfaces><signal-quality>87</signal-quality></wifi-interfaces>");
+  };
+  const baseUrl = await startApp(t, { rokuConfig, fetchImpl });
+  const metrics = await request(baseUrl, "/metrics");
+
+  assert.match(metrics.body, /homelab_one_chicago_roku_up 1/);
+  assert.match(metrics.body, /homelab_one_chicago_roku_power_on 1/);
+  assert.match(metrics.body, /homelab_one_chicago_roku_wifi_signal_quality_percent 87/);
+  assert.match(metrics.body, /roku_active_app_info\{id="12",name="Peacock & TV"\} 1/);
+});
+
+test("rejects non-private Roku addresses and malformed channel IDs", () => {
+  assert.throws(
+    () => createRokuConfig({ ROKU_HOST: "example.com", ROKU_CHANNEL_ID: "12" }),
+    /private IPv4 address/
+  );
+  assert.throws(
+    () => createRokuConfig({ ROKU_HOST: "192.168.1.50", ROKU_CHANNEL_ID: "../admin" }),
+    /unsupported characters/
+  );
+  assert.throws(
+    () => createRokuConfig({ ROKU_HOST: "192.168.1.50", ROKU_CHANNEL_ID: ".." }),
+    /unsupported characters/
+  );
+  assert.throws(
+    () => createRokuConfig({ ROKU_HOST: "192.168.1.50" }),
+    /Set both/
+  );
+});

@@ -1,0 +1,21 @@
+[
+  {
+    "id": "april-2014",
+    "title": "April 2014 crossover",
+    "sourceUrl": "https://en.wikipedia.org/wiki/April_2014_Chicago_crossover_event",
+    "episodes": [
+      { "series": "fire", "season": 2, "number": 20, "title": "A Dark Day", "position": 1 },
+      { "series": "pd", "season": 1, "number": 12, "title": "8:30 PM", "position": 2 }
+    ]
+  },
+  {
+    "id": "infection-2019",
+    "title": "Infection",
+    "sourceUrl": "https://en.wikipedia.org/wiki/Infection_(Chicago_franchise)",
+    "episodes": [
+      { "series": "fire", "season": 8, "number": 4, "title": "Infection, Part I", "position": 1 },
+      { "series": "med", "season": 5, "number": 4, "title": "Infection, Part II", "position": 2 },
+      { "series": "pd", "season": 7, "number": 4, "title": "Infection, Part III", "position": 3 }
+    ]
+  }
+]

@@ -1,0 +1,275 @@
+const pageError = document.querySelector("#page-error");
+const nextHeading = document.querySelector("#next-heading");
+const nextDetails = document.querySelector("#next-details");
+const markNextButton = document.querySelector("#mark-next");
+const launchRokuButton = document.querySelector("#launch-roku");
+const rokuMessage = document.querySelector("#roku-message");
+const overallCount = document.querySelector("#overall-count");
+const overallBar = document.querySelector("#overall-bar");
+const seriesProgress = document.querySelector("#series-progress");
+const catalogStatus = document.querySelector("#catalog-status");
+const episodeList = document.querySelector("#episode-list");
+const emptyState = document.querySelector("#empty-state");
+const resultCount = document.querySelector("#result-count");
+const seriesFilter = document.querySelector("#series-filter");
+const statusFilter = document.querySelector("#status-filter");
+const searchFilter = document.querySelector("#search-filter");
+const resetButton = document.querySelector("#reset-progress");
+
+let episodes = [];
+let progress = null;
+let nextEpisode = null;
+
+async function request(path, options = {}) {
+  const method = options.method ?? "GET";
+  const headers = {
+    ...(options.body ? { "Content-Type": "application/json" } : {}),
+    ...(["POST", "PUT"].includes(method) ? { "X-One-Chicago-Action": "1" } : {}),
+    ...options.headers
+  };
+  const response = await fetch(path, { ...options, headers, credentials: "same-origin" });
+  const body = response.headers.get("content-type")?.includes("application/json")
+    ? await response.json()
+    : null;
+  if (!response.ok) {
+    throw new Error(body?.error ?? `Request failed (${response.status}).`);
+  }
+  return body;
+}
+
+function makeElement(tag, className = "", text = "") {
+  const element = document.createElement(tag);
+  if (className) {
+    element.className = className;
+  }
+  if (text) {
+    element.textContent = text;
+  }
+  return element;
+}
+
+function episodeCode(episode) {
+  return `S${String(episode.season).padStart(2, "0")} · E${String(episode.number).padStart(2, "0")}`;
+}
+
+function dateLabel(value) {
+  if (!value) {
+    return "Airdate unknown";
+  }
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeZone: "UTC"
+  }).format(new Date(`${value}T12:00:00Z`));
+}
+
+function updateNextEpisode() {
+  nextEpisode = progress?.nextEpisode ?? null;
+  if (!nextEpisode) {
+    nextHeading.textContent = progress?.overall.total
+      ? "You’re all caught up."
+      : "Episode catalog not loaded.";
+    nextDetails.textContent = progress?.overall.total
+      ? "Every imported episode is marked as watched."
+      : "Import the episode list to get started.";
+    markNextButton.disabled = true;
+    return;
+  }
+  nextHeading.textContent = `${nextEpisode.seriesName} — ${nextEpisode.name}`;
+  nextDetails.textContent =
+    `${episodeCode(nextEpisode)} · ${dateLabel(nextEpisode.airdate)} · Overall #${nextEpisode.overallPosition}`;
+  markNextButton.disabled = false;
+}
+
+function renderProgress() {
+  if (!progress) {
+    return;
+  }
+  overallCount.textContent = `${progress.overall.watched} / ${progress.overall.total}`;
+  overallBar.setAttribute("aria-valuenow", String(progress.overall.percent));
+  overallBar.setAttribute("aria-valuetext", `${progress.overall.percent}% complete`);
+  overallBar.querySelector("span").style.width = `${progress.overall.percent}%`;
+  seriesProgress.replaceChildren();
+  for (const series of progress.series) {
+    const item = makeElement("article", "series-card");
+    const heading = makeElement("div", "series-card-heading");
+    heading.append(
+      makeElement("h3", "", series.name),
+      makeElement("span", "series-count", `${series.watched} / ${series.total}`)
+    );
+    const bar = makeElement("div", "series-track");
+    const fill = makeElement("span");
+    fill.style.width = `${series.percent}%`;
+    bar.append(fill);
+    item.append(heading, bar, makeElement("p", "series-percent", `${series.percent}% watched`));
+    seriesProgress.append(item);
+  }
+  updateNextEpisode();
+  catalogStatus.textContent = progress.importedAt
+    ? `Catalog synced ${dateLabel(progress.importedAt.slice(0, 10))}`
+    : "Catalog not synced";
+}
+
+function renderEpisode(episode) {
+  const card = makeElement("article", `episode-card${episode.watchedAt ? " is-watched" : ""}`);
+  const main = makeElement("div", "episode-main");
+  const meta = makeElement("div", "episode-meta");
+  meta.append(
+    makeElement("span", `series-tag series-${episode.series}`, episode.seriesName),
+    makeElement("span", "episode-code", episodeCode(episode)),
+    makeElement("span", "episode-date", dateLabel(episode.airdate))
+  );
+  const title = makeElement("h3", "", episode.name);
+  const details = makeElement("div", "episode-links");
+  details.append(
+    makeElement("span", "overall-position", `#${episode.overallPosition} in order`),
+    (() => {
+      const link = makeElement("a", "", "TVMaze details");
+      link.href = episode.tvmazeUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      return link;
+    })()
+  );
+  if (episode.crossover) {
+    const crossover = makeElement(
+      "a",
+      "crossover-tag",
+      `${episode.crossover.title} · Part ${episode.crossover.position}`
+    );
+    crossover.href = episode.crossover.sourceUrl;
+    crossover.target = "_blank";
+    crossover.rel = "noopener noreferrer";
+    crossover.title = `Part ${episode.crossover.position} of ${episode.crossover.title}`;
+    meta.append(crossover);
+  }
+  main.append(meta, title, details);
+
+  const watchedLabel = makeElement("label", "watched-control");
+  const checkbox = makeElement("input");
+  checkbox.type = "checkbox";
+  checkbox.checked = Boolean(episode.watchedAt);
+  checkbox.setAttribute("aria-label", `${episode.watchedAt ? "Mark unwatched" : "Mark watched"}: ${episode.seriesName}, ${episode.name}`);
+  checkbox.addEventListener("change", async () => {
+    checkbox.disabled = true;
+    try {
+      await request(`/api/episodes/${episode.id}/progress`, {
+        method: "PUT",
+        body: JSON.stringify({ watched: checkbox.checked })
+      });
+      await refresh();
+    } catch (error) {
+      checkbox.checked = !checkbox.checked;
+      pageError.textContent = error.message;
+      checkbox.disabled = false;
+    }
+  });
+  watchedLabel.append(checkbox, makeElement("span", "", "Watched"));
+  card.append(main, watchedLabel);
+  return card;
+}
+
+function renderEpisodes() {
+  const series = seriesFilter.value;
+  const status = statusFilter.value;
+  const query = searchFilter.value.trim().toLocaleLowerCase();
+  const visible = episodes.filter((episode) => {
+    if (series !== "all" && episode.series !== series) {
+      return false;
+    }
+    if (status === "watched" && !episode.watchedAt) {
+      return false;
+    }
+    if (status === "unwatched" && episode.watchedAt) {
+      return false;
+    }
+    const searchable = `${episode.seriesName} ${episode.name} ${episodeCode(episode)}`
+      .toLocaleLowerCase();
+    return !query || searchable.includes(query);
+  });
+  episodeList.replaceChildren(...visible.map(renderEpisode));
+  resultCount.textContent = `${visible.length} ${visible.length === 1 ? "episode" : "episodes"}`;
+  emptyState.hidden = episodes.length > 0;
+  if (episodes.length === 0) {
+    episodeList.replaceChildren();
+  } else if (visible.length === 0) {
+    episodeList.append(makeElement("p", "no-results", "No episodes match these filters."));
+  }
+}
+
+async function refresh() {
+  pageError.textContent = "";
+  const [progressResult, episodeResult, rokuConfig] = await Promise.all([
+    request("/api/progress"),
+    request("/api/episodes"),
+    request("/api/roku/config")
+  ]);
+  progress = progressResult;
+  episodes = episodeResult.episodes;
+  renderProgress();
+  renderEpisodes();
+  launchRokuButton.disabled = !rokuConfig.configured || !progress.nextEpisode;
+  launchRokuButton.textContent = rokuConfig.configured
+    ? `Open ${rokuConfig.channelName} on Roku`
+    : "Configure Roku to launch";
+  launchRokuButton.title = rokuConfig.configured
+    ? "Open the configured channel on your Roku. Select the episode on the TV."
+    : "Set ROKU_HOST and ROKU_CHANNEL_ID in the app environment.";
+}
+
+markNextButton.addEventListener("click", async () => {
+  if (!nextEpisode) {
+    return;
+  }
+  markNextButton.disabled = true;
+  try {
+    await request(`/api/episodes/${nextEpisode.id}/progress`, {
+      method: "PUT",
+      body: JSON.stringify({ watched: true })
+    });
+    await refresh();
+  } catch (error) {
+    pageError.textContent = error.message;
+    markNextButton.disabled = false;
+  }
+});
+
+launchRokuButton.addEventListener("click", async () => {
+  launchRokuButton.disabled = true;
+  rokuMessage.textContent = "Contacting Roku…";
+  rokuMessage.className = "roku-message";
+  try {
+    const result = await request("/api/roku/launch", { method: "POST" });
+    rokuMessage.textContent = `${result.channelName} opened on Roku. Select the episode on your TV.`;
+    rokuMessage.classList.add("is-success");
+  } catch (error) {
+    rokuMessage.textContent = error.message;
+    rokuMessage.classList.add("is-error");
+  } finally {
+    launchRokuButton.disabled = false;
+  }
+});
+
+resetButton.addEventListener("click", async () => {
+  if (!window.confirm("Reset all episode progress? This cannot be undone.")) {
+    return;
+  }
+  resetButton.disabled = true;
+  try {
+    await request("/api/progress/reset", { method: "POST" });
+    await refresh();
+  } catch (error) {
+    pageError.textContent = error.message;
+  } finally {
+    resetButton.disabled = false;
+  }
+});
+
+for (const filter of [seriesFilter, statusFilter]) {
+  filter.addEventListener("change", renderEpisodes);
+}
+searchFilter.addEventListener("input", renderEpisodes);
+
+refresh().catch((error) => {
+  pageError.textContent = `Unable to load the watch list: ${error.message}`;
+  catalogStatus.textContent = "Unable to load catalog";
+});

@@ -1,0 +1,638 @@
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI", "Helvetica Neue", sans-serif;
+  color: #eef2f4;
+  background: #101a22;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --paper: #17242e;
+  --paper-raised: #1d2c37;
+  --ink: #eef2f4;
+  --muted: #9eacb5;
+  --line: #30414c;
+  --red: #d84548;
+  --red-soft: #42272c;
+  --fire: #ed6d3b;
+  --med: #51b9ae;
+  --pd: #79a8dd;
+  --green: #84cba8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  margin: 0;
+  background:
+    radial-gradient(ellipse at 86% 0%, rgb(91 55 59 / 24%), transparent 34rem),
+    #101a22;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+a {
+  color: #a6c8ed;
+}
+
+.page-shell {
+  width: min(1080px, calc(100% - 40px));
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  margin: 0 auto;
+}
+
+.site-header {
+  min-height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  color: var(--ink);
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+
+.brand strong {
+  color: #f27b61;
+}
+
+.brand-mark {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #70444a;
+  border-radius: 50%;
+  background: var(--red-soft);
+  color: #ff9a82;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: -0.06em;
+}
+
+.catalog-status,
+.muted,
+.roku-note,
+.result-count {
+  color: var(--muted);
+}
+
+.catalog-status {
+  font-size: 12px;
+}
+
+main {
+  flex: 1;
+}
+
+.intro {
+  padding: 48px 0 30px;
+}
+
+.eyebrow {
+  margin: 0 0 9px;
+  color: #ef806a;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin-top: 0;
+}
+
+h1 {
+  margin-bottom: 14px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(42px, 8vw, 72px);
+  font-weight: 500;
+  letter-spacing: -0.055em;
+  line-height: 0.98;
+}
+
+h1 span {
+  color: #ef806a;
+}
+
+.intro-copy {
+  max-width: 560px;
+  margin-bottom: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.next-panel,
+.overall-progress,
+.episode-card,
+.series-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+.next-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px 24px;
+  align-items: center;
+  padding: 22px 24px 18px;
+  border-color: #70444a;
+  background: linear-gradient(110deg, #302329, #1d2a33 65%);
+}
+
+.next-copy h2 {
+  margin: 0 0 7px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(19px, 3vw, 25px);
+  font-weight: 500;
+}
+
+.next-copy .eyebrow {
+  margin-bottom: 8px;
+}
+
+.next-copy .muted {
+  margin-bottom: 0;
+  font-size: 12px;
+}
+
+.next-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 9px;
+}
+
+.button {
+  min-height: 39px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.button-primary {
+  background: var(--red);
+  color: #fff;
+}
+
+.button-primary:hover:not(:disabled) {
+  background: #ef5959;
+}
+
+.button-roku {
+  border-color: #56718a;
+  background: #233948;
+  color: #e4f0fb;
+}
+
+.button-roku:hover:not(:disabled) {
+  background: #2b485b;
+}
+
+.button-quiet {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--muted);
+}
+
+.button-quiet:hover:not(:disabled) {
+  border-color: #80919c;
+  color: var(--ink);
+}
+
+.roku-note {
+  grid-column: 1 / -1;
+  margin: -4px 0 0;
+  font-size: 11px;
+}
+
+.roku-message,
+.page-error {
+  min-height: 18px;
+  margin: 7px 0 0;
+  color: #ff9a82;
+  font-size: 12px;
+}
+
+.roku-message.is-success {
+  color: var(--green);
+}
+
+.roku-message.is-error {
+  color: #ff9a82;
+}
+
+.overall-progress {
+  margin-top: 18px;
+  padding: 22px 24px;
+}
+
+.progress-heading,
+.series-card-heading,
+.episodes-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.progress-heading h2,
+.episodes-heading h2 {
+  margin-bottom: 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.overall-count {
+  color: #f2a28d;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.progress-track,
+.series-track {
+  overflow: hidden;
+  height: 8px;
+  border-radius: 10px;
+  background: #2a3943;
+}
+
+.progress-track {
+  margin: 17px 0 20px;
+}
+
+.progress-track span,
+.series-track span {
+  height: 100%;
+  display: block;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #d84548, #f3986d);
+  transition: width 180ms ease;
+}
+
+.series-progress {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.series-card {
+  padding: 13px;
+  background: var(--paper-raised);
+}
+
+.series-card-heading h3 {
+  margin-bottom: 0;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.series-count,
+.series-percent {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.series-count {
+  white-space: nowrap;
+}
+
+.series-track {
+  height: 5px;
+  margin: 12px 0 8px;
+}
+
+.series-percent {
+  margin-bottom: 0;
+}
+
+.episodes-section {
+  margin-top: 39px;
+}
+
+.episodes-heading {
+  margin-bottom: 15px;
+}
+
+.episodes-heading .eyebrow {
+  margin-bottom: 7px;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: 1fr 1fr minmax(220px, 1.4fr);
+  gap: 11px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+}
+
+.filters label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.filters select,
+.filters input {
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #101a22;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.filters select:focus,
+.filters input:focus,
+.button:focus-visible,
+.watched-control input:focus-visible {
+  outline: 2px solid #f3986d;
+  outline-offset: 2px;
+}
+
+.result-count {
+  margin: 13px 2px 8px;
+  font-size: 11px;
+}
+
+.episode-list {
+  display: grid;
+  gap: 8px;
+}
+
+.episode-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  transition: border-color 120ms ease, opacity 120ms ease;
+}
+
+.episode-card:hover {
+  border-color: #5b6d79;
+}
+
+.episode-card.is-watched {
+  opacity: 0.68;
+}
+
+.episode-card.is-watched h3 {
+  text-decoration: line-through;
+  text-decoration-color: #8c999f;
+}
+
+.episode-main {
+  min-width: 0;
+}
+
+.episode-meta,
+.episode-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 12px;
+}
+
+.episode-meta {
+  margin-bottom: 7px;
+}
+
+.episode-code,
+.episode-date,
+.overall-position,
+.episode-links a {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.series-tag,
+.crossover-tag {
+  width: fit-content;
+  padding: 4px 7px;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  font-size: 9px;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.series-fire {
+  border-color: rgb(237 109 59 / 34%);
+  background: rgb(237 109 59 / 12%);
+  color: #ffad83;
+}
+
+.series-med {
+  border-color: rgb(81 185 174 / 34%);
+  background: rgb(81 185 174 / 12%);
+  color: #85d9cf;
+}
+
+.series-pd {
+  border-color: rgb(121 168 221 / 34%);
+  background: rgb(121 168 221 / 12%);
+  color: #aacafa;
+}
+
+.crossover-tag {
+  border-color: #705e38;
+  background: #312e25;
+  color: #e2c47c;
+}
+
+.episode-card h3 {
+  margin-bottom: 6px;
+  overflow-wrap: anywhere;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.episode-links a:hover {
+  color: #d9eaff;
+}
+
+.watched-control {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.watched-control input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--green);
+}
+
+.empty-state {
+  padding: 42px 18px;
+  border: 1px dashed #465762;
+  border-radius: 11px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.empty-mark {
+  display: block;
+  margin-bottom: 11px;
+  color: #ef806a;
+  font-size: 25px;
+}
+
+.empty-state h3 {
+  margin-bottom: 8px;
+  color: var(--ink);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.empty-state p,
+.no-results {
+  margin-bottom: 0;
+  font-size: 12px;
+}
+
+.empty-state code {
+  color: #f3a185;
+}
+
+.no-results {
+  padding: 20px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.site-footer {
+  margin-top: 42px;
+  padding: 18px 0 24px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+@media (max-width: 700px) {
+  .page-shell {
+    width: min(100% - 28px, 560px);
+  }
+
+  .intro {
+    padding-top: 37px;
+  }
+
+  .next-panel {
+    grid-template-columns: 1fr;
+    padding: 18px;
+  }
+
+  .next-actions {
+    justify-content: flex-start;
+  }
+
+  .series-progress {
+    grid-template-columns: 1fr;
+  }
+
+  .filters {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .search-filter {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 440px) {
+  .page-shell {
+    width: calc(100% - 24px);
+  }
+
+  .catalog-status {
+    max-width: 120px;
+    text-align: right;
+  }
+
+  .progress-heading h2,
+  .episodes-heading h2 {
+    font-size: 19px;
+  }
+
+  .overall-progress {
+    padding: 18px 15px;
+  }
+
+  .episodes-heading {
+    align-items: flex-end;
+  }
+
+  .episodes-heading .button {
+    min-height: 34px;
+    padding: 0 9px;
+    font-size: 10px;
+  }
+
+  .episode-card {
+    align-items: flex-start;
+    padding: 12px;
+  }
+
+  .watched-control {
+    flex-direction: column;
+    gap: 3px;
+    padding-top: 3px;
+  }
+
+  .watched-control span {
+    font-size: 9px;
+  }
+}
