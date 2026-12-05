@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { readFileSync, statSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { dirname, join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
@@ -47,20 +49,53 @@ function sendJson(response, status, value) {
   response.end(JSON.stringify(value));
 }
 
-function sendStatic(response, pathname) {
+// Static files are small and immutable per image: keep them in memory with a gzip copy and a
+// content ETag, so browsers revalidate with a 304 instead of downloading them on every load.
+// Outside production they are re-read on each request, so edits show up without a restart.
+const staticCache = new Map();
+
+function loadStatic(filename) {
+  let entry = staticCache.get(filename);
+  if (!entry || process.env.NODE_ENV !== "production") {
+    const body = readFileSync(join(PUBLIC_DIR, filename));
+    entry = {
+      body,
+      gzip: gzipSync(body),
+      etag: `"${createHash("sha256").update(body).digest("base64url").slice(0, 27)}"`
+    };
+    staticCache.set(filename, entry);
+  }
+  return entry;
+}
+
+function sendStatic(response, pathname, request) {
   const file = STATIC_FILES.get(pathname);
   if (!file) {
     return false;
   }
   const [filename, contentType] = file;
-  response.writeHead(200, {
+  const { body, gzip, etag } = loadStatic(filename);
+  const headers = {
     "Content-Type": contentType,
     "Cache-Control": "no-cache",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
-    "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
-  });
-  response.end(readFileSync(join(PUBLIC_DIR, filename)));
+    "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    "ETag": etag,
+    "Vary": "Accept-Encoding"
+  };
+  if (request?.headers["if-none-match"] === etag) {
+    response.writeHead(304, headers);
+    response.end();
+    return true;
+  }
+  const useGzip = /\bgzip\b/.test(request?.headers["accept-encoding"] ?? "");
+  if (useGzip) {
+    headers["Content-Encoding"] = "gzip";
+  }
+  headers["Content-Length"] = (useGzip ? gzip : body).length;
+  response.writeHead(200, headers);
+  response.end(useGzip ? gzip : body);
   return true;
 }
 
@@ -321,7 +356,7 @@ export function createApp({
         const episode = listOrderedEpisodes(database).find((item) => item.id === episodeId);
         return sendJson(response, 200, { episode, progress: getProgress(database) });
       }
-      if (request.method === "GET" && sendStatic(response, pathname)) {
+      if (request.method === "GET" && sendStatic(response, pathname, request)) {
         return;
       }
       return sendJson(response, 404, { error: "Not found." });
