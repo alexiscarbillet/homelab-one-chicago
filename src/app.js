@@ -7,6 +7,7 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { getProgress, listOrderedEpisodes } from "./catalog.js";
 import { createDatabase, defaultDatabasePath } from "./database.js";
+import { authzMetrics, identityFromRequest, recordDenied } from "./identity.js";
 import {
   createRokuConfig,
   escapePrometheusLabel,
@@ -146,6 +147,25 @@ function readJson(request) {
   });
 }
 
+// The person is the name on their lab certificate (identity.js, homelab-docs app-identity.md).
+// The watch list is the household's: admin and members mark episodes and open the Roku channel
+// alike; only the admin may reset everyone's progress.
+function requireIdentity(request, env, action, pathname) {
+  const identity = identityFromRequest(request, env);
+  if (!identity) {
+    recordDenied({ reason: "unauthenticated", action, path: pathname });
+    throw new HttpError(401, "Open this page with your personal lab certificate.");
+  }
+  return identity;
+}
+
+function requireAdmin(identity, action, pathname) {
+  if (identity.role !== "admin") {
+    recordDenied({ reason: "forbidden", action, identity, path: pathname });
+    throw new HttpError(403, "Only the admin can reset everyone's progress.");
+  }
+}
+
 function requireBrowserAction(request) {
   if (request.headers["x-one-chicago-action"] !== "1") {
     throw new HttpError(403, "This action must be initiated from the One Chicago app.");
@@ -243,7 +263,7 @@ function prometheusMetrics(database, dbPath, roku) {
     );
   }
   lines.push("");
-  return lines.join("\n");
+  return `${lines.join("\n")}${authzMetrics()}`;
 }
 
 function sendMetrics(response, body) {
@@ -259,9 +279,13 @@ export function createApp({
   dbPath = defaultDatabasePath(),
   fetchImpl = fetch,
   rokuConfig = createRokuConfig(),
-  clock = () => new Date()
+  clock = () => new Date(),
+  env = process.env
 } = {}) {
   const database = createDatabase(dbPath);
+  // With METRICS_PORT set, /metrics is served only there (createMetricsServer): the app port is
+  // reachable through the ingress.
+  const separateMetrics = Boolean(env.METRICS_PORT);
   let cachedRokuState = null;
   let cachedRokuAt = 0;
   let rokuPollInFlight = null;
@@ -294,7 +318,19 @@ export function createApp({
         return sendJson(response, 200, { status: "ok" });
       }
       if (request.method === "GET" && pathname === "/metrics") {
-        return sendMetrics(response, prometheusMetrics(database, dbPath, await getRokuState()));
+        if (separateMetrics) {
+          return sendJson(response, 404, { error: "Not found." });
+        }
+        return sendMetrics(response, await server.metrics());
+      }
+      let identity = null;
+      if (pathname === "/api" || pathname.startsWith("/api/")) {
+        const action = pathname === "/api/me" ? "me.read"
+          : pathname === "/api/progress/reset" ? "progress.reset" : "one-chicago.api";
+        identity = requireIdentity(request, env, action, pathname);
+      }
+      if (request.method === "GET" && pathname === "/api/me") {
+        return sendJson(response, 200, { user: { username: identity.user, role: identity.role } });
       }
       if (request.method === "GET" && pathname === "/api/episodes") {
         const show = url.searchParams.get("show") ?? "all";
@@ -330,6 +366,7 @@ export function createApp({
       }
       if (request.method === "POST" && pathname === "/api/progress/reset") {
         requireBrowserAction(request);
+        requireAdmin(identity, "progress.reset", pathname);
         database.prepare("UPDATE episodes SET watched_at = NULL WHERE active = 1").run();
         return sendJson(response, 200, { reset: true, progress: getProgress(database) });
       }
@@ -372,5 +409,24 @@ export function createApp({
   });
 
   server.on("close", () => database.close());
+  server.metrics = async () => prometheusMetrics(database, dbPath, await getRokuState());
   return server;
+}
+
+// /metrics alone, on METRICS_PORT: only vmagent and the host may reach it (homelab-app chart).
+export function createMetricsServer(app) {
+  return createServer(async (request, response) => {
+    try {
+      const { pathname } = new URL(request.url, "http://localhost");
+      if (request.method === "GET" && pathname === "/metrics") {
+        return sendMetrics(response, await app.metrics());
+      }
+      return sendJson(response, 404, { error: "Not found." });
+    } catch (error) {
+      logError("metrics_failed", error, request);
+      if (!response.headersSent) {
+        sendJson(response, 500, { error: "Internal server error." });
+      }
+    }
+  });
 }

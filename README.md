@@ -9,10 +9,11 @@ locally maintained map of crossover events.
 - Browse all imported aired, numbered episodes in original airdate/time order.
 - Filter by series and watch status, or search episode titles and numbers.
 - Track watched episodes per series and across the full chronology. Correct
-  individual marks or reset all progress.
+  individual marks, or (admin only) reset all progress.
 - Launch a configured Roku streaming channel with an explicit button. The
   button opens the channel only; select the listed episode on the TV.
-- Expose application, database, and Roku ECP health at `/metrics`, and
+- Expose application, database, and Roku ECP health at `/metrics` (on
+  `METRICS_PORT` when set), and
   `/healthz` for the HTTP/database health check.
 - Emit structured JSON operational/error logs without episode progress or
   Roku address data.
@@ -48,7 +49,7 @@ Requires Node.js 24 or newer. The app has no npm dependencies.
 
 ```sh
 npm run sync
-npm start
+DEV_IDENTITY=admin:alice npm start   # signed in as alice, admin
 ```
 
 Open [http://localhost:8080](http://localhost:8080). The default SQLite
@@ -74,11 +75,29 @@ Launching a channel cannot select an episode from TVMaze metadata. The
 streaming provider and its episode-specific deep links are not inferred or
 stored by this app.
 
+## Sign-in
+
+There are no passwords: the person is the name on their lab client certificate
+(`src/identity.js`, homelab-docs `docs/app-identity.md`). Traefik checks the
+certificate and passes its name and role in `X-Forwarded-Tls-Client-Cert-Info`;
+the app trusts that header only when `IDENTITY_REQUIRED=true`, which the
+homelab-app chart sets together with a network policy that lets only Traefik
+reach the app port. Locally, `DEV_IDENTITY=<admin|member>:<name>` stands in for
+the certificate. `GET /api/me` returns the name and role.
+
+Progress is one shared household list. Admin and members mark episodes and open
+the Roku channel alike; only the admin can reset all progress (members do not
+see the button, and a hand-made request gets 403). A request without a personal
+certificate gets 401. Both refusals count in `homelab_authz_denied_total`.
+
+With `METRICS_PORT` set (the chart uses 9464), `/metrics` is served only on that
+port, which only vmagent and the host can reach; the app port answers it with
+404.
+
 ## Operations and privacy
 
-The app has no account system; treat progress as shared household data. Keep
-it behind the trusted homelab network and mTLS ingress, and restrict app
-egress to the configured Roku host on TCP port 8060. The optional TVMaze
+Progress is shared household data. Keep it behind the trusted homelab network
+and mTLS ingress, and restrict app egress to the configured Roku host on TCP port 8060. The optional TVMaze
 catalog import requires outbound access to `api.tvmaze.com` only when
 `npm run sync` is run.
 

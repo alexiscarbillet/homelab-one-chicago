@@ -37,6 +37,11 @@ async function request(path, options = {}) {
   return body;
 }
 
+// Only the admin may reset everyone's progress: members do not see the button.
+request("/api/me").then(({ user }) => {
+  resetButton.hidden = user.role !== "admin";
+}).catch(() => {});
+
 function makeElement(tag, className = "", text = "") {
   const element = document.createElement(tag);
   if (className) {

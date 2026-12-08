@@ -49,7 +49,7 @@ const FIXTURE_SHOWS = [
   }
 ];
 
-async function startApp(t, { rokuConfig, fetchImpl } = {}) {
+async function startApp(t, { rokuConfig, fetchImpl, env = { DEV_IDENTITY: "admin:alice" } } = {}) {
   const directory = await mkdtemp(join(tmpdir(), "one-chicago-test-"));
   const dbPath = join(directory, "one-chicago.sqlite");
   const database = createDatabase(dbPath);
@@ -59,6 +59,7 @@ async function startApp(t, { rokuConfig, fetchImpl } = {}) {
   const server = createApp({
     dbPath,
     rokuConfig: rokuConfig ?? createRokuConfig({}),
+    env,
     ...(fetchImpl ? { fetchImpl } : {})
   });
   server.listen(0, "127.0.0.1");
