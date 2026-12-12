@@ -1,4 +1,5 @@
 import { isIP } from "node:net";
+import { PRIME_VIDEO_CHANNEL_ID } from "./prime-video.js";
 
 const ECP_PORT = 8060;
 const REQUEST_TIMEOUT_MS = 2500;
@@ -59,7 +60,9 @@ export function createRokuConfig(environment = process.env) {
     host,
     channelId,
     channelName,
-    configured: Boolean(host && channelId)
+    configured: Boolean(host && channelId),
+    // Saved episode IDs are Amazon's: they mean nothing to another channel.
+    episodeLaunch: Boolean(host) && channelId === PRIME_VIDEO_CHANNEL_ID
   };
 }
 
@@ -105,11 +108,17 @@ function activeApp(xml) {
   return name ? { id: decodeXml(id).slice(0, 40), name } : null;
 }
 
-export async function launchRokuChannel(config, fetchImpl = fetch) {
+// With a contentId, the channel is asked to open that episode. Roku answers 200 either way: the
+// channel decides what to do with the ID, and one it does not know opens its home screen.
+export async function launchRokuChannel(config, fetchImpl = fetch, contentId = null) {
   if (!config.configured) {
     throw new RokuError(503, "Configure ROKU_HOST and ROKU_CHANNEL_ID to enable Roku launch.");
   }
-  const url = `http://${config.host}:${ECP_PORT}/launch/${encodeURIComponent(config.channelId)}`;
+  const episodeRequested = Boolean(config.episodeLaunch && contentId);
+  const query = episodeRequested
+    ? `?${new URLSearchParams({ contentID: contentId, mediaType: "episode" })}`
+    : "";
+  const url = `http://${config.host}:${ECP_PORT}/launch/${encodeURIComponent(config.channelId)}${query}`;
   let response;
   try {
     response = await fetchImpl(url, {
@@ -123,7 +132,7 @@ export async function launchRokuChannel(config, fetchImpl = fetch) {
   if (!response.ok) {
     throw new RokuError(502, `Roku ECP returned HTTP ${response.status}.`);
   }
-  return { launched: true, channelName: config.channelName };
+  return { launched: true, channelName: config.channelName, episodeRequested };
 }
 
 export async function pollRoku(config, fetchImpl = fetch) {

@@ -57,6 +57,11 @@ export function createDatabase(dbPath = defaultDatabasePath()) {
       UNIQUE(episode_id)
     ) STRICT;
 
+    CREATE TABLE IF NOT EXISTS prime_video_ids (
+      episode_id INTEGER PRIMARY KEY REFERENCES episodes(tvmaze_id) ON DELETE CASCADE,
+      content_id TEXT NOT NULL
+    ) STRICT;
+
     CREATE TABLE IF NOT EXISTS catalog_state (
       id INTEGER PRIMARY KEY CHECK(id = 1),
       imported_at TEXT NOT NULL,

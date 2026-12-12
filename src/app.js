@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { getProgress, listOrderedEpisodes } from "./catalog.js";
 import { createDatabase, defaultDatabasePath } from "./database.js";
 import { authzMetrics, identityFromRequest, recordDenied } from "./identity.js";
+import { parsePrimeVideoId } from "./prime-video.js";
 import {
   createRokuConfig,
   escapePrometheusLabel,
@@ -172,13 +173,18 @@ function requireBrowserAction(request) {
   }
 }
 
-function parseEpisodeId(pathname) {
-  const match = pathname.match(/^\/api\/episodes\/(\d+)\/progress$/);
-  if (!match) {
-    return null;
+function parseEpisodeRoute(pathname) {
+  const match = pathname.match(/^\/api\/episodes\/(\d+)\/(progress|prime-video)$/);
+  const episodeId = Number(match?.[1]);
+  return match && Number.isSafeInteger(episodeId) ? { episodeId, resource: match[2] } : null;
+}
+
+function findEpisode(database, episodeId) {
+  const episode = listOrderedEpisodes(database).find((item) => item.id === episodeId);
+  if (!episode) {
+    throw new HttpError(404, "Episode not found.");
   }
-  const episodeId = Number(match[1]);
-  return Number.isSafeInteger(episodeId) ? episodeId : null;
+  return episode;
 }
 
 function fileSizeOrZero(path) {
@@ -361,7 +367,8 @@ export function createApp({
       if (request.method === "GET" && pathname === "/api/roku/config") {
         return sendJson(response, 200, {
           configured: rokuConfig.configured,
-          channelName: rokuConfig.channelName
+          channelName: rokuConfig.channelName,
+          episodeLaunch: rokuConfig.episodeLaunch
         });
       }
       if (request.method === "POST" && pathname === "/api/progress/reset") {
@@ -372,12 +379,36 @@ export function createApp({
       }
       if (request.method === "POST" && pathname === "/api/roku/launch") {
         requireBrowserAction(request);
-        const result = await launchRokuChannel(rokuConfig, fetchImpl);
+        // Without a body, or for an episode with no saved link, only the channel opens.
+        const payload = request.headers["content-type"] ? await readJson(request) : null;
+        const contentId = payload?.episodeId === undefined
+          ? null
+          : findEpisode(database, payload.episodeId).primeVideoId;
+        const result = await launchRokuChannel(rokuConfig, fetchImpl, contentId);
         return sendJson(response, 200, result);
       }
 
-      const episodeId = parseEpisodeId(pathname);
-      if (episodeId !== null && request.method === "PUT") {
+      const route = parseEpisodeRoute(pathname);
+      if (route?.resource === "prime-video" && request.method === "PUT") {
+        requireBrowserAction(request);
+        const payload = await readJson(request);
+        findEpisode(database, route.episodeId);
+        if (payload?.link === null) {
+          database.prepare("DELETE FROM prime_video_ids WHERE episode_id = ?").run(route.episodeId);
+        } else {
+          const contentId = parsePrimeVideoId(payload?.link);
+          if (!contentId) {
+            throw new HttpError(400, "Paste the episode's Prime Video link (primevideo.com or Amazon).");
+          }
+          database.prepare(`
+            INSERT INTO prime_video_ids(episode_id, content_id) VALUES (?, ?)
+            ON CONFLICT(episode_id) DO UPDATE SET content_id = excluded.content_id
+          `).run(route.episodeId, contentId);
+        }
+        return sendJson(response, 200, { episode: findEpisode(database, route.episodeId) });
+      }
+      if (route?.resource === "progress" && request.method === "PUT") {
+        const { episodeId } = route;
         requireBrowserAction(request);
         const payload = await readJson(request);
         if (typeof payload?.watched !== "boolean") {

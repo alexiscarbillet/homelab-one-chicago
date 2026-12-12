@@ -389,6 +389,7 @@ h1 span {
 .filters select:focus,
 .filters input:focus,
 .button:focus-visible,
+.episode-action:focus-visible,
 .watched-control input:focus-visible {
   outline: 2px solid #f3986d;
   outline-offset: 2px;
@@ -493,8 +494,18 @@ h1 span {
   font-weight: 500;
 }
 
-.episode-links a:hover {
+.episode-links a:hover,
+.episode-action:hover:not(:disabled) {
   color: #d9eaff;
+}
+
+.episode-action {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 10px;
+  text-decoration: underline;
 }
 
 .watched-control {

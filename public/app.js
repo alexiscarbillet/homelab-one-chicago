@@ -4,6 +4,7 @@ const nextDetails = document.querySelector("#next-details");
 const markNextButton = document.querySelector("#mark-next");
 const launchRokuButton = document.querySelector("#launch-roku");
 const rokuMessage = document.querySelector("#roku-message");
+const rokuNote = document.querySelector("#roku-note");
 const overallCount = document.querySelector("#overall-count");
 const overallBar = document.querySelector("#overall-bar");
 const seriesProgress = document.querySelector("#series-progress");
@@ -19,6 +20,7 @@ const resetButton = document.querySelector("#reset-progress");
 let episodes = [];
 let progress = null;
 let nextEpisode = null;
+let roku = { configured: false, episodeLaunch: false };
 
 async function request(path, options = {}) {
   const method = options.method ?? "GET";
@@ -114,6 +116,54 @@ function renderProgress() {
     : "Catalog not synced";
 }
 
+async function launchOnRoku(button, episode) {
+  button.disabled = true;
+  rokuMessage.textContent = "Contacting Roku…";
+  rokuMessage.className = "roku-message";
+  try {
+    const result = await request("/api/roku/launch", {
+      method: "POST",
+      body: JSON.stringify({ episodeId: episode.id })
+    });
+    rokuMessage.textContent = result.episodeRequested
+      ? `Asked ${result.channelName} to open ${episode.seriesName} ${episodeCode(episode)}. If it stays on its home screen, select the episode on your TV.`
+      : `${result.channelName} opened on Roku. Select the episode on your TV.`;
+    rokuMessage.classList.add("is-success");
+  } catch (error) {
+    rokuMessage.textContent = error.message;
+    rokuMessage.classList.add("is-error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function editPrimeVideoLink(episode) {
+  const answer = window.prompt(
+    `Prime Video link for ${episode.seriesName} ${episodeCode(episode)} (leave empty to remove it):`,
+    episode.primeVideoId ?? ""
+  );
+  if (answer === null) {
+    return;
+  }
+  try {
+    await request(`/api/episodes/${episode.id}/prime-video`, {
+      method: "PUT",
+      body: JSON.stringify({ link: answer.trim() || null })
+    });
+    await refresh();
+  } catch (error) {
+    pageError.textContent = error.message;
+  }
+}
+
+function makeEpisodeButton(text, episode, onClick) {
+  const button = makeElement("button", "episode-action", text);
+  button.type = "button";
+  button.setAttribute("aria-label", `${text}: ${episode.seriesName}, ${episode.name}`);
+  button.addEventListener("click", () => onClick(button));
+  return button;
+}
+
 function renderEpisode(episode) {
   const card = makeElement("article", `episode-card${episode.watchedAt ? " is-watched" : ""}`);
   const main = makeElement("div", "episode-main");
@@ -135,6 +185,16 @@ function renderEpisode(episode) {
       return link;
     })()
   );
+  if (roku.episodeLaunch) {
+    if (episode.primeVideoId) {
+      details.append(makeEpisodeButton("Play on Roku", episode, (button) => launchOnRoku(button, episode)));
+    }
+    details.append(makeEpisodeButton(
+      episode.primeVideoId ? "Edit Prime Video link" : "Add Prime Video link",
+      episode,
+      () => editPrimeVideoLink(episode)
+    ));
+  }
   if (episode.crossover) {
     const crossover = makeElement(
       "a",
@@ -210,15 +270,26 @@ async function refresh() {
   ]);
   progress = progressResult;
   episodes = episodeResult.episodes;
+  roku = rokuConfig;
   renderProgress();
   renderEpisodes();
   launchRokuButton.disabled = !rokuConfig.configured || !progress.nextEpisode;
-  launchRokuButton.textContent = rokuConfig.configured
-    ? `Open ${rokuConfig.channelName} on Roku`
-    : "Configure Roku to launch";
-  launchRokuButton.title = rokuConfig.configured
-    ? "Open the configured channel on your Roku. Select the episode on the TV."
-    : "Set ROKU_HOST and ROKU_CHANNEL_ID in the app environment.";
+  const opensEpisode = rokuConfig.episodeLaunch && Boolean(progress.nextEpisode?.primeVideoId);
+  if (!rokuConfig.configured) {
+    launchRokuButton.textContent = "Configure Roku to launch";
+    launchRokuButton.title = "Set ROKU_HOST and ROKU_CHANNEL_ID in the app environment.";
+  } else if (opensEpisode) {
+    launchRokuButton.textContent = "Play on Roku";
+    launchRokuButton.title = `Ask ${rokuConfig.channelName} to open this episode.`;
+  } else {
+    launchRokuButton.textContent = `Open ${rokuConfig.channelName} on Roku`;
+    launchRokuButton.title = "Open the configured channel on your Roku. Select the episode on the TV.";
+  }
+  rokuNote.textContent = opensEpisode
+    ? `Roku asks ${rokuConfig.channelName} to open this episode.`
+    : rokuConfig.episodeLaunch
+      ? "Roku opens the channel. Add this episode's Prime Video link in the list below to open it directly."
+      : "Roku opens the configured channel; choose the episode on your TV.";
 }
 
 markNextButton.addEventListener("click", async () => {
@@ -238,19 +309,9 @@ markNextButton.addEventListener("click", async () => {
   }
 });
 
-launchRokuButton.addEventListener("click", async () => {
-  launchRokuButton.disabled = true;
-  rokuMessage.textContent = "Contacting Roku…";
-  rokuMessage.className = "roku-message";
-  try {
-    const result = await request("/api/roku/launch", { method: "POST" });
-    rokuMessage.textContent = `${result.channelName} opened on Roku. Select the episode on your TV.`;
-    rokuMessage.classList.add("is-success");
-  } catch (error) {
-    rokuMessage.textContent = error.message;
-    rokuMessage.classList.add("is-error");
-  } finally {
-    launchRokuButton.disabled = false;
+launchRokuButton.addEventListener("click", () => {
+  if (nextEpisode) {
+    launchOnRoku(launchRokuButton, nextEpisode);
   }
 });
 

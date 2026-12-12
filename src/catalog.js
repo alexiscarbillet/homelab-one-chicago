@@ -166,11 +166,13 @@ export function listOrderedEpisodes(database) {
       e.tvmaze_id, e.series_key, s.name AS series_name, e.season, e.number,
       e.name, e.airdate, e.airtime, e.airstamp, e.url, e.watched_at,
       ce.id AS crossover_id, ce.title AS crossover_title,
-      ce.source_url AS crossover_source_url, cep.position AS crossover_position
+      ce.source_url AS crossover_source_url, cep.position AS crossover_position,
+      pv.content_id AS prime_video_id
     FROM episodes e
     JOIN shows s ON s.series_key = e.series_key
     LEFT JOIN crossover_episodes cep ON cep.episode_id = e.tvmaze_id
     LEFT JOIN crossover_events ce ON ce.id = cep.event_id
+    LEFT JOIN prime_video_ids pv ON pv.episode_id = e.tvmaze_id
     WHERE e.active = 1
   `).all();
 
@@ -203,6 +205,7 @@ export function listOrderedEpisodes(database) {
     airtime: row.airtime,
     tvmazeUrl: row.url,
     watchedAt: row.watched_at,
+    primeVideoId: row.prime_video_id,
     overallPosition: index + 1,
     crossover: row.crossover_id ? {
       id: row.crossover_id,

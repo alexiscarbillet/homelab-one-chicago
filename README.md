@@ -10,8 +10,9 @@ locally maintained map of crossover events.
 - Filter by series and watch status, or search episode titles and numbers.
 - Track watched episodes per series and across the full chronology. Correct
   individual marks, or (admin only) reset all progress.
-- Launch a configured Roku streaming channel with an explicit button. The
-  button opens the channel only; select the listed episode on the TV.
+- Launch a configured Roku streaming channel with an explicit button. On Prime
+  Video, an episode with a saved link is opened directly (see "Prime Video
+  episodes"); otherwise select the listed episode on the TV.
 - Expose application, database, and Roku ECP health at `/metrics` (on
   `METRICS_PORT` when set), and
   `/healthz` for the HTTP/database health check.
@@ -71,9 +72,25 @@ The app only accepts private IPv4 addresses or local hostname suffixes
 If the variables are unset, watch tracking works and Roku metrics report the
 integration as unconfigured.
 
-Launching a channel cannot select an episode from TVMaze metadata. The
-streaming provider and its episode-specific deep links are not inferred or
-stored by this app.
+The Roku must accept local control: *Settings > System > Advanced system
+settings > Control by mobile apps*.
+
+### Prime Video episodes
+
+With `ROKU_CHANNEL_ID=13` (Prime Video; check it with
+`curl http://<roku>:8060/query/apps`), each episode gets an "Add Prime Video
+link" button. Paste the link copied from the episode's share button. The app
+keeps only Amazon's content ID and "Play on Roku" sends
+`/launch/13?contentID=<id>&mediaType=episode`. Without a link, the button opens
+the channel as before.
+
+- TVMaze does not know Amazon's IDs and Amazon has no public catalog API, so
+  the links are added by hand. They survive `npm run sync`.
+- Amazon does not document this launch. Roku answers "OK" even when the channel
+  ignores the ID, so the app cannot tell whether the episode started. A link to a season
+  opens the season at best.
+- An ID from another country's catalog, or an episode outside the
+  subscription, does not play.
 
 ## Sign-in
 
@@ -85,8 +102,8 @@ homelab-app chart sets together with a network policy that lets only Traefik
 reach the app port. Locally, `DEV_IDENTITY=<admin|member>:<name>` stands in for
 the certificate. `GET /api/me` returns the name and role.
 
-Progress is one shared household list. Admin and members mark episodes and open
-the Roku channel alike; only the admin can reset all progress (members do not
+Progress is one shared household list. Admin and members mark episodes, save
+Prime Video links and launch on the Roku alike; only the admin can reset all progress (members do not
 see the button, and a hand-made request gets 403). A request without a personal
 certificate gets 401. Both refusals count in `homelab_authz_denied_total`.
 

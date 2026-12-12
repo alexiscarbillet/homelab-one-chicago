@@ -156,9 +156,65 @@ test("launches only the configured Roku channel", async (t) => {
   const launch = await request(baseUrl, "/api/roku/launch", { method: "POST" });
 
   assert.equal(launch.response.status, 200);
-  assert.deepEqual(launch.body, { launched: true, channelName: "Peacock" });
+  assert.deepEqual(launch.body, { launched: true, channelName: "Peacock", episodeRequested: false });
   assert.equal(requests[0].url, "http://192.168.1.50:8060/launch/151908");
   assert.equal(requests[0].options.method, "POST");
+});
+
+test("opens a saved Prime Video episode, and only the channel without one", async (t) => {
+  const urls = [];
+  const baseUrl = await startApp(t, {
+    rokuConfig: createRokuConfig({ ROKU_HOST: "192.168.1.50", ROKU_CHANNEL_ID: "13" }),
+    fetchImpl: async (url) => {
+      urls.push(url);
+      return new Response("", { status: 200 });
+    }
+  });
+  const save = (id, link) => request(baseUrl, `/api/episodes/${id}/prime-video`, {
+    method: "PUT",
+    body: JSON.stringify({ link })
+  });
+  const launch = (episodeId) => request(baseUrl, "/api/roku/launch", {
+    method: "POST",
+    body: JSON.stringify({ episodeId })
+  });
+
+  const saved = await save(1001, "https://www.primevideo.com/detail/B01BLX41NG/ref=share");
+  assert.equal(saved.response.status, 200);
+  assert.equal(saved.body.episode.primeVideoId, "B01BLX41NG");
+  assert.equal((await launch(1001)).body.episodeRequested, true);
+  assert.equal(urls.at(-1), "http://192.168.1.50:8060/launch/13?contentID=B01BLX41NG&mediaType=episode");
+
+  assert.equal((await save(1001, null)).body.episode.primeVideoId, null);
+  assert.equal((await launch(1001)).body.episodeRequested, false);
+  assert.equal(urls.at(-1), "http://192.168.1.50:8060/launch/13");
+
+  assert.equal((await save(1001, "https://example.com/detail/B01BLX41NG")).response.status, 400);
+  assert.equal((await save(9999, "B01BLX41NG")).response.status, 404);
+  assert.equal((await launch(9999)).response.status, 404);
+  assert.equal(urls.length, 2);
+});
+
+test("does not send Prime Video IDs to another channel", async (t) => {
+  const urls = [];
+  const baseUrl = await startApp(t, {
+    rokuConfig: createRokuConfig({ ROKU_HOST: "192.168.1.50", ROKU_CHANNEL_ID: "151908" }),
+    fetchImpl: async (url) => {
+      urls.push(url);
+      return new Response("", { status: 200 });
+    }
+  });
+  await request(baseUrl, "/api/episodes/1001/prime-video", {
+    method: "PUT",
+    body: JSON.stringify({ link: "B01BLX41NG" })
+  });
+  const launch = await request(baseUrl, "/api/roku/launch", {
+    method: "POST",
+    body: JSON.stringify({ episodeId: 1001 })
+  });
+
+  assert.equal(launch.body.episodeRequested, false);
+  assert.deepEqual(urls, ["http://192.168.1.50:8060/launch/151908"]);
 });
 
 test("reports an unreachable Roku without leaking errors in metrics", async (t) => {
