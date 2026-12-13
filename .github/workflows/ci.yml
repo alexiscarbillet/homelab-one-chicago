@@ -30,6 +30,7 @@ jobs:
           node --check src/database.js
           node --check src/identity.js
           node --check src/roku.js
+          node --check src/sync.js
           node --check src/tvmaze.js
           node --check scripts/sync-episodes.js
           node --check public/app.js

@@ -1,7 +1,7 @@
 # homelab-one-chicago
 
-A private chronological watch tracker for *Chicago Fire*, *Chicago P.D.*, and
-*Chicago Med*. The app combines aired episode metadata from TVMaze with a
+A private chronological watch tracker for *Chicago Fire*, *Chicago P.D.*,
+*Chicago Med* and *Chicago Justice*. The app combines aired episode metadata from TVMaze with a
 locally maintained map of crossover events.
 
 ## Features
@@ -10,6 +10,10 @@ locally maintained map of crossover events.
 - Filter by series and watch status, or search episode titles and numbers.
 - Track watched episodes per series and across the full chronology. Correct
   individual marks, or (admin only) reset all progress.
+- Say where you are ("Where are you?"): choose the last episode watched in a
+  series, and everything before it is marked as watched, in that series or in all
+  of them up to that date. Amazon has no API for the watch history and the Roku
+  only tells which app is open, so the app cannot read it from Prime Video.
 - Launch a configured Roku streaming channel with an explicit button. On Prime
   Video, an episode with a saved link is opened directly (see "Prime Video
   episodes"); otherwise select the listed episode on the TV.
@@ -21,13 +25,14 @@ locally maintained map of crossover events.
 
 ## Episode catalog
 
-Episode metadata is imported on demand from the
-[TVMaze API](https://www.tvmaze.com/api), which is credited in the UI. The
+Episode metadata comes from the [TVMaze API](https://www.tvmaze.com/api),
+which is credited in the UI. The app imports it at its first start, then once a
+day (`src/sync.js`); after a failure it tries again an hour later. The
 import includes aired regular-season episodes with a valid airdate; unaired
 episodes and season-zero specials are excluded. It stores episode titles,
 season/number, airdate/time, and TVMaze links, not descriptions or images.
 
-Run the initial import and repeat it when updating the catalog:
+To import right away, for example after changing the crossovers:
 
 ```sh
 npm run sync
@@ -40,7 +45,7 @@ is preserved. A failed import leaves the prior catalog intact.
 Edit [`data/crossovers.json`](data/crossovers.json) to curate crossover event
 parts and their viewing order. Each entry identifies series, season, episode
 number, expected TVMaze title, and its position, with a source link. The
-current map includes the April 2014 event and *Infection*; add verified events
+current map includes the April 2014 and March 2017 events and *Infection*; add verified events
 to this file as needed. If TVMaze changes a referenced title or episode
 number, sync stops and requires the map to be reviewed first.
 
@@ -49,7 +54,6 @@ number, sync stops and requires the map to be reviewed first.
 Requires Node.js 24 or newer. The app has no npm dependencies.
 
 ```sh
-npm run sync
 DEV_IDENTITY=admin:alice npm start   # signed in as alice, admin
 ```
 
@@ -115,8 +119,7 @@ port, which only vmagent and the host can reach; the app port answers it with
 
 Progress is shared household data. Keep it behind the trusted homelab network
 and mTLS ingress, and restrict app egress to the configured Roku host on TCP port 8060. The optional TVMaze
-catalog import requires outbound access to `api.tvmaze.com` only when
-`npm run sync` is run.
+catalog import requires outbound access to `api.tvmaze.com`.
 
 The container runs as UID/GID `1000:1000`, listens on port 8080, and stores the
 SQLite database under `/data`. Mount persistent storage at `/data`; back it up

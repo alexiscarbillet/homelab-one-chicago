@@ -9,6 +9,16 @@
     ]
   },
   {
+    "id": "march-2017",
+    "title": "March 2017 crossover",
+    "sourceUrl": "https://en.wikipedia.org/wiki/Chicago_Justice",
+    "episodes": [
+      { "series": "fire", "season": 5, "number": 15, "title": "Deathtrap", "position": 1 },
+      { "series": "pd", "season": 4, "number": 16, "title": "Emotional Proximity", "position": 2 },
+      { "series": "justice", "season": 1, "number": 1, "title": "Fake", "position": 3 }
+    ]
+  },
+  {
     "id": "infection-2019",
     "title": "Infection",
     "sourceUrl": "https://en.wikipedia.org/wiki/Infection_(Chicago_franchise)",

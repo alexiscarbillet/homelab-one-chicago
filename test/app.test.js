@@ -46,6 +46,17 @@ const FIXTURE_SHOWS = [
       airdate: "2020-01-01", airtime: "21:00", airstamp: "2020-01-02T02:00:00.000Z",
       runtime: 60, url: "https://www.tvmaze.com/episodes/3001/first-med"
     }]
+  },
+  {
+    key: "justice",
+    id: 12327,
+    name: "Chicago Justice",
+    url: "https://www.tvmaze.com/shows/12327/chicago-justice",
+    episodes: [{
+      tvmazeId: 4001, series: "justice", season: 1, number: 1, name: "First Justice",
+      airdate: "2020-01-03", airtime: "21:00", airstamp: "2020-01-04T02:00:00.000Z",
+      runtime: 60, url: "https://www.tvmaze.com/episodes/4001/first-justice"
+    }]
   }
 ];
 
@@ -98,12 +109,12 @@ test("serves chronological episodes and per-series and overall progress", async 
     episodes.body.episodes.slice(0, 3).map((episode) => episode.name),
     ["First Fire", "First Med", "First P.D."]
   );
-  assert.equal(progress.body.overall.total, 4);
+  assert.equal(progress.body.overall.total, 5);
   assert.equal(progress.body.overall.watched, 0);
   assert.equal(progress.body.nextEpisode.name, "First Fire");
   assert.deepEqual(
     progress.body.series.map((series) => [series.key, series.total]),
-    [["fire", 2], ["pd", 1], ["med", 1]]
+    [["fire", 2], ["pd", 1], ["med", 1], ["justice", 1]]
   );
 });
 
@@ -125,6 +136,29 @@ test("updates, corrects, filters, and resets watch progress", async (t) => {
   assert.deepEqual(filtered.body.episodes.map((episode) => episode.name), ["Second Fire"]);
   assert.equal(corrected.body.progress.nextEpisode.name, "First Fire");
   assert.equal(reset.body.progress.overall.watched, 0);
+});
+
+test("sets where we are in one series or in the whole chronology", async (t) => {
+  const baseUrl = await startApp(t);
+  const here = async (episodeId, scope) => request(baseUrl, "/api/progress/position", {
+    method: "PUT",
+    body: JSON.stringify({ episodeId, scope })
+  });
+  const watched = async () => (await request(baseUrl, "/api/episodes?status=watched")).body.episodes.map(({ name }) => name);
+
+  assert.equal((await here(1002, "series")).body.progress.overall.watched, 2);
+  assert.deepEqual(await watched(), ["First Fire", "Second Fire"]);
+  const before = (await request(baseUrl, "/api/episodes?show=fire")).body.episodes[0].watchedAt;
+
+  // Order: First Fire, First Med, First P.D., Second Fire, First Justice.
+  await here(2001, "all");
+  assert.deepEqual(await watched(), ["First Fire", "First Med", "First P.D."]);
+  assert.equal((await request(baseUrl, "/api/episodes?show=fire")).body.episodes[0].watchedAt, before);
+
+  await here(1001, "series");
+  assert.deepEqual(await watched(), ["First Fire", "First Med", "First P.D."]);
+  assert.equal((await here(999, "series")).response.status, 404);
+  assert.equal((await here(1001, "everything")).response.status, 400);
 });
 
 test("requires a same-app action header and validates progress input", async (t) => {

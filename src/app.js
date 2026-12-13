@@ -5,7 +5,7 @@ import { gzipSync } from "node:zlib";
 import { dirname, join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
-import { getProgress, listOrderedEpisodes } from "./catalog.js";
+import { getProgress, listOrderedEpisodes, SERIES, setPosition } from "./catalog.js";
 import { createDatabase, defaultDatabasePath } from "./database.js";
 import { authzMetrics, identityFromRequest, recordDenied } from "./identity.js";
 import { parsePrimeVideoId } from "./prime-video.js";
@@ -211,13 +211,14 @@ function prometheusMetrics(database, dbPath, roku) {
   `).all();
   const total = seriesCounts.reduce((sum, row) => sum + row.total, 0);
   const watched = seriesCounts.reduce((sum, row) => sum + row.watched, 0);
+  const importedAt = Date.parse(database.prepare("SELECT imported_at FROM catalog_state WHERE id = 1").get()?.imported_at ?? "");
   const dbSize = dbPath === ":memory:" ? 0 : fileSizeOrZero(resolve(dbPath));
   const walSize = dbPath === ":memory:" ? 0 : fileSizeOrZero(resolve(`${dbPath}-wal`));
   const lines = [
     "# HELP homelab_one_chicago_episodes_total Imported aired episodes by series.",
     "# TYPE homelab_one_chicago_episodes_total gauge"
   ];
-  for (const series of ["fire", "pd", "med"]) {
+  for (const series of SERIES) {
     const row = seriesCounts.find((entry) => entry.series_key === series);
     lines.push(`homelab_one_chicago_episodes_total{series="${series}"} ${row?.total ?? 0}`);
   }
@@ -225,7 +226,7 @@ function prometheusMetrics(database, dbPath, roku) {
     "# HELP homelab_one_chicago_episodes_watched_total Watched episodes by series.",
     "# TYPE homelab_one_chicago_episodes_watched_total gauge"
   );
-  for (const series of ["fire", "pd", "med"]) {
+  for (const series of SERIES) {
     const row = seriesCounts.find((entry) => entry.series_key === series);
     lines.push(`homelab_one_chicago_episodes_watched_total{series="${series}"} ${row?.watched ?? 0}`);
   }
@@ -236,6 +237,9 @@ function prometheusMetrics(database, dbPath, roku) {
     "# HELP homelab_one_chicago_episodes_all_watched_total Total watched episodes.",
     "# TYPE homelab_one_chicago_episodes_all_watched_total gauge",
     `homelab_one_chicago_episodes_all_watched_total ${watched}`,
+    "# HELP homelab_one_chicago_catalog_sync_timestamp_seconds Last import of the episodes from TVMaze; 0 if never.",
+    "# TYPE homelab_one_chicago_catalog_sync_timestamp_seconds gauge",
+    `homelab_one_chicago_catalog_sync_timestamp_seconds ${(importedAt || 0) / 1000}`,
     "# HELP homelab_one_chicago_db_up Whether the SQLite database can answer a query.",
     "# TYPE homelab_one_chicago_db_up gauge",
     "homelab_one_chicago_db_up 1",
@@ -342,7 +346,7 @@ export function createApp({
         const show = url.searchParams.get("show") ?? "all";
         const status = url.searchParams.get("status") ?? "all";
         const query = (url.searchParams.get("q") ?? "").trim().toLocaleLowerCase();
-        if (!["all", "fire", "pd", "med"].includes(show) ||
+        if (!["all", ...SERIES].includes(show) ||
             !["all", "watched", "unwatched"].includes(status) || query.length > 100) {
           throw new HttpError(400, "Choose a valid series, watch status, and search query.");
         }
@@ -370,6 +374,15 @@ export function createApp({
           channelName: rokuConfig.channelName,
           episodeLaunch: rokuConfig.episodeLaunch
         });
+      }
+      if (request.method === "PUT" && pathname === "/api/progress/position") {
+        requireBrowserAction(request);
+        const payload = await readJson(request);
+        if (!["series", "all"].includes(payload?.scope)) {
+          throw new HttpError(400, "scope must be series or all.");
+        }
+        setPosition(database, findEpisode(database, payload.episodeId), payload.scope, clock().toISOString());
+        return sendJson(response, 200, { progress: getProgress(database) });
       }
       if (request.method === "POST" && pathname === "/api/progress/reset") {
         requireBrowserAction(request);
@@ -440,6 +453,7 @@ export function createApp({
   });
 
   server.on("close", () => database.close());
+  server.database = database;
   server.metrics = async () => prometheusMetrics(database, dbPath, await getRokuState());
   return server;
 }

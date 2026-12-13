@@ -1,7 +1,8 @@
 export const TVMAZE_SHOWS = [
   { key: "fire", id: 59, name: "Chicago Fire" },
   { key: "pd", id: 56, name: "Chicago P.D." },
-  { key: "med", id: 2246, name: "Chicago Med" }
+  { key: "med", id: 2246, name: "Chicago Med" },
+  { key: "justice", id: 12327, name: "Chicago Justice" }
 ];
 
 const API_BASE = "https://api.tvmaze.com";

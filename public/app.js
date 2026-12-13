@@ -17,6 +17,12 @@ const statusFilter = document.querySelector("#status-filter");
 const searchFilter = document.querySelector("#search-filter");
 const resetButton = document.querySelector("#reset-progress");
 
+const positionForm = document.querySelector("#position-form");
+const positionSeries = document.querySelector("#position-series");
+const positionSeason = document.querySelector("#position-season");
+const positionEpisode = document.querySelector("#position-episode");
+const positionAll = document.querySelector("#position-all");
+
 let episodes = [];
 let progress = null;
 let nextEpisode = null;
@@ -77,7 +83,7 @@ function updateNextEpisode() {
       : "Episode catalog not loaded.";
     nextDetails.textContent = progress?.overall.total
       ? "Every imported episode is marked as watched."
-      : "Import the episode list to get started.";
+      : "The episode list is being imported.";
     markNextButton.disabled = true;
     return;
   }
@@ -115,6 +121,63 @@ function renderProgress() {
     ? `Catalog synced ${dateLabel(progress.importedAt.slice(0, 10))}`
     : "Catalog not synced";
 }
+
+// The "Where are you?" form
+
+function fillSelect(select, entries, selected) {
+  select.replaceChildren(...entries.map(([value, label]) => new Option(label, value)));
+  if (entries.some(([value]) => String(value) === String(selected))) select.value = selected;
+}
+
+const inSeries = () => episodes.filter(({ series }) => series === positionSeries.value)
+  .sort((a, b) => a.season - b.season || a.number - b.number);
+
+function fillEpisodes(selected) {
+  const season = inSeries().filter((episode) => episode.season === Number(positionSeason.value));
+  fillSelect(positionEpisode, season.map((episode) => [episode.id, `${episode.number}. ${episode.name}`]), selected);
+}
+
+// Starts at the last watched episode of the series, or at its first one.
+function fillSeasons() {
+  const all = inSeries();
+  const last = all.findLast(({ watchedAt }) => watchedAt) ?? all[0];
+  fillSelect(positionSeason, [...new Set(all.map(({ season }) => season))].map((season) => [season, `Season ${season}`]), last?.season);
+  fillEpisodes(last?.id);
+}
+
+function renderPosition() {
+  positionForm.hidden = episodes.length === 0;
+  fillSelect(positionSeries, progress.series.filter(({ total }) => total > 0).map(({ key, name }) => [key, name]), positionSeries.value);
+  fillSeasons();
+}
+
+positionSeries.addEventListener("change", fillSeasons);
+positionSeason.addEventListener("change", () => fillEpisodes());
+positionForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const episode = episodes.find(({ id }) => id === Number(positionEpisode.value));
+  const scope = positionAll.checked ? "all" : "series";
+  const list = scope === "all" ? episodes : inSeries();
+  const end = list.indexOf(episode);
+  const added = list.filter(({ watchedAt }, index) => index <= end && !watchedAt).length;
+  const removed = list.filter(({ watchedAt }, index) => index > end && watchedAt).length;
+  const changes = [
+    added ? `${added} more ${added === 1 ? "episode" : "episodes"} marked as watched` : "",
+    removed ? `${removed} later ${removed === 1 ? "episode" : "episodes"} no longer watched` : ""
+  ].filter(Boolean);
+  if (changes.length === 0) return;
+  const what = scope === "all" ? "All series" : episode.seriesName;
+  if (!window.confirm(`${what}, up to ${episode.seriesName} ${episodeCode(episode)} “${episode.name}”: ${changes.join(", ")}.`)) return;
+  try {
+    await request("/api/progress/position", {
+      method: "PUT",
+      body: JSON.stringify({ episodeId: episode.id, scope })
+    });
+    await refresh();
+  } catch (error) {
+    pageError.textContent = error.message;
+  }
+});
 
 async function launchOnRoku(button, episode) {
   button.disabled = true;
@@ -273,6 +336,7 @@ async function refresh() {
   roku = rokuConfig;
   renderProgress();
   renderEpisodes();
+  renderPosition();
   launchRokuButton.disabled = !rokuConfig.configured || !progress.nextEpisode;
   const opensEpisode = rokuConfig.episodeLaunch && Boolean(progress.nextEpisode?.primeVideoId);
   if (!rokuConfig.configured) {

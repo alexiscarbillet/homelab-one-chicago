@@ -1,7 +1,13 @@
+import { TVMAZE_SHOWS } from "./tvmaze.js";
+
+export const SERIES = TVMAZE_SHOWS.map(({ key }) => key);
+
+// Between episodes aired at the same time.
 const SERIES_ORDER = new Map([
   ["med", 0],
   ["fire", 1],
-  ["pd", 2]
+  ["pd", 2],
+  ["justice", 3]
 ]);
 
 function validateCrossovers(crossovers, episodesByKey) {
@@ -56,12 +62,9 @@ function validateCrossovers(crossovers, episodesByKey) {
 }
 
 export function replaceEpisodeCatalog(database, shows, crossovers, importedAt = new Date()) {
-  if (!Array.isArray(shows) || shows.length !== 3) {
-    throw new Error("The catalog must contain Chicago Fire, Chicago P.D., and Chicago Med.");
-  }
-  const seriesKeys = new Set(shows.map((show) => show.key));
-  if (seriesKeys.size !== 3 || !["fire", "pd", "med"].every((key) => seriesKeys.has(key))) {
-    throw new Error("The catalog must contain exactly Chicago Fire, Chicago P.D., and Chicago Med.");
+  const seriesKeys = new Set(Array.isArray(shows) ? shows.map((show) => show.key) : []);
+  if (shows?.length !== SERIES.length || !SERIES.every((key) => seriesKeys.has(key))) {
+    throw new Error(`The catalog must contain exactly ${TVMAZE_SHOWS.map(({ name }) => name).join(", ")}.`);
   }
   const episodes = shows.flatMap((show) => show.episodes);
   const episodesByKey = new Map();
@@ -216,18 +219,36 @@ export function listOrderedEpisodes(database) {
   }));
 }
 
+// "We are here": the episode and everything before it are watched, everything after it is not. In
+// one series ("series") or in the whole chronology ("all"). Keeps the dates of those already watched.
+export function setPosition(database, episode, scope, watchedAt) {
+  const inScope = listOrderedEpisodes(database)
+    .filter(({ series }) => scope === "all" || series === episode.series);
+  // Within a series the numbers decide: a few episodes aired out of order.
+  const reached = scope === "all"
+    ? ({ overallPosition }) => overallPosition <= episode.overallPosition
+    : ({ season, number }) => season < episode.season || (season === episode.season && number <= episode.number);
+  const mark = database.prepare("UPDATE episodes SET watched_at = ? WHERE tvmaze_id = ?");
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    for (const item of inScope) {
+      if (reached(item) !== (item.watchedAt !== null)) mark.run(reached(item) ? watchedAt : null, item.id);
+    }
+    database.exec("COMMIT");
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  }
+}
+
 export function getProgress(database) {
   const episodes = listOrderedEpisodes(database);
-  const series = ["fire", "pd", "med"].map((key) => {
+  const series = TVMAZE_SHOWS.map(({ key, name }) => {
     const matching = episodes.filter((episode) => episode.series === key);
     const watched = matching.filter((episode) => episode.watchedAt !== null).length;
     return {
       key,
-      name: matching[0]?.seriesName ?? ({
-        fire: "Chicago Fire",
-        pd: "Chicago P.D.",
-        med: "Chicago Med"
-      })[key],
+      name,
       watched,
       total: matching.length,
       percent: matching.length === 0 ? 0 : Math.round((watched / matching.length) * 100)

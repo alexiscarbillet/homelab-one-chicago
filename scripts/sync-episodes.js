@@ -1,24 +1,12 @@
-import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import { createDatabase, defaultDatabasePath } from "../src/database.js";
-import { replaceEpisodeCatalog } from "../src/catalog.js";
-import { fetchEpisodeCatalog } from "../src/tvmaze.js";
+import { syncCatalog } from "../src/sync.js";
 
-const crossoversPath = fileURLToPath(new URL("../data/crossovers.json", import.meta.url));
+// The app does this by itself once a day; this script is for doing it now.
 const database = createDatabase(defaultDatabasePath());
 
 try {
-  const [shows, crossovers] = await Promise.all([
-    fetchEpisodeCatalog(),
-    readFile(crossoversPath, "utf8").then(JSON.parse)
-  ]);
-  const result = replaceEpisodeCatalog(database, shows, crossovers);
-  console.log(JSON.stringify({
-    level: "info",
-    event: "tvmaze_catalog_synced",
-    episodeCount: result.episodeCount,
-    crossoverCount: result.crossoverCount
-  }));
+  const result = await syncCatalog(database);
+  console.log(JSON.stringify({ level: "info", event: "tvmaze_catalog_synced", ...result }));
 } catch (error) {
   console.error(JSON.stringify({
     level: "error",

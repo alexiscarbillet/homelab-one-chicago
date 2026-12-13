@@ -72,6 +72,13 @@ function fixtureShows() {
         runtime: 60,
         url: "https://www.tvmaze.com/episodes/182007/chicago-med-1x01-derailed"
       }]
+    },
+    {
+      key: "justice",
+      id: 12327,
+      name: "Chicago Justice",
+      url: "https://www.tvmaze.com/shows/12327/chicago-justice",
+      episodes: []
     }
   ];
 }
@@ -179,9 +186,9 @@ test("imports only aired, numbered TVMaze episodes for the configured shows", as
   };
 
   const shows = await fetchEpisodeCatalog({ fetchImpl, today: "2026-12-03" });
-  assert.equal(calls.length, 6);
-  assert.deepEqual(shows.map((show) => show.episodes.length), [1, 1, 1]);
-  assert.deepEqual(shows.map((show) => show.episodes[0].series), ["fire", "pd", "med"]);
+  assert.equal(calls.length, 8);
+  assert.deepEqual(shows.map((show) => show.episodes.length), [1, 1, 1, 1]);
+  assert.deepEqual(shows.map((show) => show.episodes[0].series), ["fire", "pd", "med", "justice"]);
 });
 
 test("rejects unexpected TVMaze show matches instead of importing them", async () => {

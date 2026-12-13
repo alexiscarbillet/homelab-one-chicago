@@ -1,4 +1,5 @@
 import { createApp, createMetricsServer } from "./src/app.js";
+import { scheduleSync } from "./src/sync.js";
 
 const port = Number.parseInt(process.env.PORT ?? "8080", 10);
 const host = process.env.HOST ?? "0.0.0.0";
@@ -18,6 +19,8 @@ server.listen(port, host, () => {
     host,
     port
   }));
+  const sync = scheduleSync(server.database);
+  server.on("close", sync.stop);
 });
 
 // Closing the server also closes the database (server "close" handler), which checkpoints the
