@@ -94,7 +94,7 @@ a {
   border-radius: 50%;
   background: var(--red-soft);
   color: light-dark(#9e432e, #ff9a82);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: -0.06em;
 }
@@ -121,7 +121,7 @@ main {
 .eyebrow {
   margin: 0 0 9px;
   color: light-dark(#a43c2a, #ef806a);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.17em;
   text-transform: uppercase;
@@ -240,7 +240,7 @@ h1 span {
 .roku-note {
   grid-column: 1 / -1;
   margin: -4px 0 0;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .roku-message,
@@ -328,7 +328,7 @@ h1 span {
 .series-count,
 .series-percent {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .series-count {
@@ -370,14 +370,14 @@ h1 span {
   display: grid;
   gap: 6px;
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
 }
 
 .filters select,
 .filters input {
   width: 100%;
-  height: 38px;
+  height: 44px;
   padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -432,7 +432,7 @@ h1 span {
 
 .result-count {
   margin: 13px 2px 8px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .episode-list {
@@ -457,7 +457,7 @@ h1 span {
   opacity: 0.68;
 }
 
-.episode-card.is-watched h3 {
+.episode-card.is-watched h4 {
   text-decoration: line-through;
   text-decoration-color: light-dark(#59656b, #8c999f);
 }
@@ -483,7 +483,7 @@ h1 span {
 .overall-position,
 .episode-links a {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .series-tag,
@@ -492,7 +492,7 @@ h1 span {
   padding: 4px 7px;
   border: 1px solid transparent;
   border-radius: 20px;
-  font-size: 9px;
+  font-size: 12px;
   font-weight: 750;
   text-decoration: none;
 }
@@ -527,7 +527,7 @@ h1 span {
   color: light-dark(#7b5f0e, #e2c47c);
 }
 
-.episode-card h3 {
+.episode-card h4 {
   margin-bottom: 6px;
   overflow-wrap: anywhere;
   font-family: Georgia, "Times New Roman", serif;
@@ -540,30 +540,71 @@ h1 span {
   color: light-dark(#202c3c, #d9eaff);
 }
 
+/* Links and buttons of an episode: at least a fingertip high. */
+.episode-links a,
 .episode-action {
-  padding: 4px 0;
-  border: 0;
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+}
+
+.episode-action {
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
   background: none;
-  color: var(--muted);
-  font-size: 10px;
-  text-decoration: underline;
+  color: var(--ink);
+  font-size: 13px;
 }
 
 .watched-control {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 7px;
-  color: var(--muted);
-  font-size: 11px;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 13px;
   cursor: pointer;
 }
 
+.watched-control:hover { border-color: var(--green); }
+
 .watched-control input {
-  width: 17px;
-  height: 17px;
+  width: 22px;
+  height: 22px;
+  margin: 0;
   accent-color: var(--green);
 }
+
+.seasons { display: grid; gap: 10px; }
+.season > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  min-height: 52px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper-raised);
+  cursor: pointer;
+  list-style: none;
+}
+.season > summary::-webkit-details-marker { display: none; }
+.season > summary::before { content: "▸"; color: var(--muted); }
+.season[open] > summary::before { content: "▾"; }
+.season > summary:hover { border-color: var(--muted); }
+.season > summary:focus-visible { outline: 2px solid light-dark(#ab572c, #f3986d); outline-offset: 2px; }
+.season h3 { margin: 0; font-size: 16px; }
+.season-numbers { color: var(--muted); font-size: 13px; }
+.season-count { margin-left: auto; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.season .episode-list { margin: 8px 0 14px; }
+.episode-card.is-next { border-color: light-dark(#c0604a, #ef806a); }
+.next-tag { color: light-dark(#a43c2a, #ef806a); font-size: 12px; font-weight: 750; }
 
 .empty-state {
   padding: 42px 18px;
@@ -609,7 +650,7 @@ h1 span {
   padding: 18px 0 24px;
   border-top: 1px solid var(--line);
   color: var(--muted);
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1.6;
 }
 
@@ -679,7 +720,7 @@ h1 span {
   .episodes-heading .button {
     min-height: 34px;
     padding: 0 9px;
-    font-size: 10px;
+    font-size: 12px;
   }
 
   .episode-card {
@@ -694,7 +735,7 @@ h1 span {
   }
 
   .watched-control span {
-    font-size: 9px;
+    font-size: 12px;
   }
 }
 

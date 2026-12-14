@@ -228,7 +228,8 @@ function makeEpisodeButton(text, episode, onClick) {
 }
 
 function renderEpisode(episode) {
-  const card = makeElement("article", `episode-card${episode.watchedAt ? " is-watched" : ""}`);
+  const isNext = episode.id === nextEpisode?.id;
+  const card = makeElement("article", `episode-card${episode.watchedAt ? " is-watched" : ""}${isNext ? " is-next" : ""}`);
   const main = makeElement("div", "episode-main");
   const meta = makeElement("div", "episode-meta");
   meta.append(
@@ -236,7 +237,8 @@ function renderEpisode(episode) {
     makeElement("span", "episode-code", episodeCode(episode)),
     makeElement("span", "episode-date", dateLabel(episode.airdate))
   );
-  const title = makeElement("h3", "", episode.name);
+  if (isNext) meta.prepend(makeElement("span", "next-tag", "Up next"));
+  const title = makeElement("h4", "", episode.name);
   const details = makeElement("div", "episode-links");
   details.append(
     makeElement("span", "overall-position", `#${episode.overallPosition} in order`),
@@ -296,6 +298,65 @@ function renderEpisode(episode) {
   return card;
 }
 
+// Episodes are grouped by TV year (September to summer), because the series share a chronology but
+// not their season numbers. Only the year of the next episode is open at first: drawing hundreds
+// of episodes is slow, and nobody scrolls through them.
+const OPEN_ALL_UP_TO = 40;
+const openYears = new Set();
+let shownNextYear = null;
+let showSeen = false;
+
+function tvYear({ airdate }) {
+  if (!airdate) return "Date unknown";
+  const [year, month] = airdate.split("-").map(Number);
+  const first = month >= 8 ? year : year - 1;
+  return `${first}–${String(first + 1).slice(2)}`;
+}
+
+function renderYear(year, list, open) {
+  const group = makeElement("details", "season");
+  const summary = makeElement("summary");
+  const seasons = progress.series.flatMap(({ key, name }) => {
+    const numbers = [...new Set(list.filter(({ series }) => series === key).map(({ season }) => season))];
+    return numbers.length ? [`${name.replace("Chicago ", "")} ${numbers.join(", ")}`] : [];
+  });
+  const watched = list.filter(({ watchedAt }) => watchedAt).length;
+  summary.append(
+    makeElement("h3", "", year),
+    makeElement("span", "season-numbers", `Season: ${seasons.join(" · ")}`),
+    makeElement("span", "season-count", watched === list.length ? `✓ ${watched}` : `${watched} / ${list.length}`)
+  );
+  const cards = makeElement("div", "episode-list");
+  const fill = () => {
+    if (cards.children.length > 0) return;
+    // In the year being watched, what comes before the next episode is one click away.
+    const next = list.findIndex(({ id }) => id === nextEpisode?.id);
+    const seen = showSeen || next < 3 ? 0 : next;
+    if (seen > 0) {
+      const button = makeElement("button", "button button-quiet", `Show the ${seen} earlier episodes`);
+      button.type = "button";
+      button.addEventListener("click", () => {
+        showSeen = true;
+        button.replaceWith(...list.slice(0, seen).map(renderEpisode));
+      });
+      cards.append(button);
+    }
+    cards.append(...list.slice(seen).map(renderEpisode));
+  };
+  group.append(summary, cards);
+  group.open = open;
+  if (open) fill();
+  summary.addEventListener("click", () => {
+    // The click comes before the change.
+    if (group.open) openYears.delete(year);
+    else {
+      openYears.add(year);
+      fill();
+    }
+  });
+  return group;
+}
+
 function renderEpisodes() {
   const series = seriesFilter.value;
   const status = statusFilter.value;
@@ -314,7 +375,17 @@ function renderEpisodes() {
       .toLocaleLowerCase();
     return !query || searchable.includes(query);
   });
-  episodeList.replaceChildren(...visible.map(renderEpisode));
+  const nextYear = nextEpisode ? tvYear(nextEpisode) : null;
+  if (nextYear !== shownNextYear) {
+    openYears.delete(shownNextYear);
+    showSeen = false;
+    if (nextYear) openYears.add(nextYear);
+    shownNextYear = nextYear;
+  }
+  const years = Map.groupBy(visible, tvYear);
+  const few = visible.length <= OPEN_ALL_UP_TO;
+  episodeList.replaceChildren(...[...years].map(([year, list]) =>
+    renderYear(year, list, few || years.size === 1 || openYears.has(year))));
   resultCount.textContent = `${visible.length} ${visible.length === 1 ? "episode" : "episodes"}`;
   emptyState.hidden = episodes.length > 0;
   if (episodes.length === 0) {
