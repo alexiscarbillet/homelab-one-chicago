@@ -1,21 +1,21 @@
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
   font-family: "Segoe UI", "Helvetica Neue", sans-serif;
-  color: #eef2f4;
-  background: #101a22;
+  color: light-dark(#222526, #eef2f4);
+  background: light-dark(#f2f6f9, #101a22);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --paper: #17242e;
-  --paper-raised: #1d2c37;
-  --ink: #eef2f4;
-  --muted: #9eacb5;
-  --line: #30414c;
-  --red: #d84548;
-  --red-soft: #42272c;
-  --fire: #ed6d3b;
-  --med: #51b9ae;
-  --pd: #79a8dd;
-  --green: #84cba8;
+  --paper: light-dark(#fff, #17242e);
+  --paper-raised: light-dark(#f4f7f9, #1d2c37);
+  --ink: light-dark(#222526, #eef2f4);
+  --muted: light-dark(#55626a, #9eacb5);
+  --line: light-dark(#bdd1df, #30414c);
+  --red: light-dark(#b41e2b, #d84548);
+  --red-soft: light-dark(#ffe6e9, #42272c);
+  --fire: light-dark(#a63b06, #ed6d3b);
+  --med: light-dark(#06736a, #51b9ae);
+  --pd: light-dark(#396697, #79a8dd);
+  --green: light-dark(#2b7354, #84cba8);
 }
 
 * {
@@ -26,8 +26,8 @@ body {
   min-width: 320px;
   margin: 0;
   background:
-    radial-gradient(ellipse at 86% 0%, rgb(91 55 59 / 24%), transparent 34rem),
-    #101a22;
+    radial-gradient(ellipse at 86% 0%, light-dark(rgb(237 120 90 / 13%), rgb(91 55 59 / 24%)), transparent 34rem),
+    light-dark(#f2f6f9, #101a22);
 }
 
 button,
@@ -50,7 +50,7 @@ button:disabled {
 }
 
 a {
-  color: #a6c8ed;
+  color: light-dark(#284b6f, #a6c8ed);
 }
 
 .page-shell {
@@ -82,7 +82,7 @@ a {
 }
 
 .brand strong {
-  color: #f27b61;
+  color: light-dark(#a83820, #f27b61);
 }
 
 .brand-mark {
@@ -90,10 +90,10 @@ a {
   height: 36px;
   display: grid;
   place-items: center;
-  border: 1px solid #70444a;
+  border: 1px solid light-dark(#ecc1c6, #70444a);
   border-radius: 50%;
   background: var(--red-soft);
-  color: #ff9a82;
+  color: light-dark(#9e432e, #ff9a82);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: -0.06em;
@@ -120,7 +120,7 @@ main {
 
 .eyebrow {
   margin: 0 0 9px;
-  color: #ef806a;
+  color: light-dark(#a43c2a, #ef806a);
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.17em;
@@ -144,7 +144,7 @@ h1 {
 }
 
 h1 span {
-  color: #ef806a;
+  color: light-dark(#a43c2a, #ef806a);
 }
 
 .intro-copy {
@@ -170,8 +170,8 @@ h1 span {
   gap: 16px 24px;
   align-items: center;
   padding: 22px 24px 18px;
-  border-color: #70444a;
-  background: linear-gradient(110deg, #302329, #1d2a33 65%);
+  border-color: light-dark(#ecc1c6, #70444a);
+  background: linear-gradient(110deg, light-dark(#fce6ef, #302329), light-dark(#e6edf1, #1d2a33) 65%);
 }
 
 .next-copy h2 {
@@ -208,22 +208,22 @@ h1 span {
 }
 
 .button-primary {
-  background: var(--red);
+  background: #bf383c;
   color: #fff;
 }
 
 .button-primary:hover:not(:disabled) {
-  background: #ef5959;
+  background: #a82e33;
 }
 
 .button-roku {
-  border-color: #56718a;
-  background: #233948;
-  color: #e4f0fb;
+  border-color: light-dark(#b4d2ed, #56718a);
+  background: light-dark(#e6edf1, #233948);
+  color: light-dark(#1f2830, #e4f0fb);
 }
 
 .button-roku:hover:not(:disabled) {
-  background: #2b485b;
+  background: light-dark(#e6edf1, #2b485b);
 }
 
 .button-quiet {
@@ -233,7 +233,7 @@ h1 span {
 }
 
 .button-quiet:hover:not(:disabled) {
-  border-color: #80919c;
+  border-color: light-dark(#64747f, #80919c);
   color: var(--ink);
 }
 
@@ -247,7 +247,7 @@ h1 span {
 .page-error {
   min-height: 18px;
   margin: 7px 0 0;
-  color: #ff9a82;
+  color: light-dark(#9e432e, #ff9a82);
   font-size: 12px;
 }
 
@@ -256,7 +256,7 @@ h1 span {
 }
 
 .roku-message.is-error {
-  color: #ff9a82;
+  color: light-dark(#9e432e, #ff9a82);
 }
 
 .overall-progress {
@@ -282,7 +282,7 @@ h1 span {
 }
 
 .overall-count {
-  color: #f2a28d;
+  color: light-dark(#934c3a, #f2a28d);
   font-size: 18px;
   font-weight: 700;
 }
@@ -292,7 +292,7 @@ h1 span {
   overflow: hidden;
   height: 8px;
   border-radius: 10px;
-  background: #2a3943;
+  background: light-dark(#e6edf1, #2a3943);
 }
 
 .progress-track {
@@ -381,7 +381,7 @@ h1 span {
   padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: #101a22;
+  background: light-dark(#fff, #101a22);
   color: var(--ink);
   font-size: 12px;
 }
@@ -391,7 +391,7 @@ h1 span {
 .button:focus-visible,
 .episode-action:focus-visible,
 .watched-control input:focus-visible {
-  outline: 2px solid #f3986d;
+  outline: 2px solid light-dark(#ab572c, #f3986d);
   outline-offset: 2px;
 }
 
@@ -450,7 +450,7 @@ h1 span {
 }
 
 .episode-card:hover {
-  border-color: #5b6d79;
+  border-color: light-dark(#bdd1df, #5b6d79);
 }
 
 .episode-card.is-watched {
@@ -459,7 +459,7 @@ h1 span {
 
 .episode-card.is-watched h3 {
   text-decoration: line-through;
-  text-decoration-color: #8c999f;
+  text-decoration-color: light-dark(#59656b, #8c999f);
 }
 
 .episode-main {
@@ -500,31 +500,31 @@ h1 span {
 .series-fire {
   border-color: rgb(237 109 59 / 34%);
   background: rgb(237 109 59 / 12%);
-  color: #ffad83;
+  color: light-dark(#954c23, #ffad83);
 }
 
 .series-med {
   border-color: rgb(81 185 174 / 34%);
   background: rgb(81 185 174 / 12%);
-  color: #85d9cf;
+  color: light-dark(#11726a, #85d9cf);
 }
 
 .series-justice {
   border-color: rgb(196 160 232 / 34%);
   background: rgb(196 160 232 / 12%);
-  color: #d9bdf5;
+  color: light-dark(#705688, #d9bdf5);
 }
 
 .series-pd {
   border-color: rgb(121 168 221 / 34%);
   background: rgb(121 168 221 / 12%);
-  color: #aacafa;
+  color: light-dark(#264574, #aacafa);
 }
 
 .crossover-tag {
-  border-color: #705e38;
-  background: #312e25;
-  color: #e2c47c;
+  border-color: light-dark(#ddcca9, #705e38);
+  background: light-dark(#eeebe2, #312e25);
+  color: light-dark(#7b5f0e, #e2c47c);
 }
 
 .episode-card h3 {
@@ -537,7 +537,7 @@ h1 span {
 
 .episode-links a:hover,
 .episode-action:hover:not(:disabled) {
-  color: #d9eaff;
+  color: light-dark(#202c3c, #d9eaff);
 }
 
 .episode-action {
@@ -567,7 +567,7 @@ h1 span {
 
 .empty-state {
   padding: 42px 18px;
-  border: 1px dashed #465762;
+  border: 1px dashed light-dark(#bdd1de, #465762);
   border-radius: 11px;
   color: var(--muted);
   text-align: center;
@@ -576,7 +576,7 @@ h1 span {
 .empty-mark {
   display: block;
   margin-bottom: 11px;
-  color: #ef806a;
+  color: light-dark(#a43c2a, #ef806a);
   font-size: 25px;
 }
 
@@ -595,7 +595,7 @@ h1 span {
 }
 
 .empty-state code {
-  color: #f3a185;
+  color: light-dark(#954c32, #f3a185);
 }
 
 .no-results {
@@ -697,3 +697,18 @@ h1 span {
     font-size: 9px;
   }
 }
+
+/* Link back to the homepage, the same in every app. */
+.brand-group { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.home-link {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  margin-left: -10px;
+  border-radius: 10px;
+  color: inherit;
+  opacity: .7;
+}
+.home-link:hover, .home-link:focus-visible { opacity: 1; background: rgb(128 128 128 / 18%); }
