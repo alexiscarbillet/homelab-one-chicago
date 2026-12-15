@@ -100,14 +100,16 @@ async function request(baseUrl, path, options = {}) {
   return { response, body };
 }
 
-test("serves chronological episodes and per-series and overall progress", async (t) => {
+// The household's order (data/watch-order.json) decides, not the air dates of these fixtures:
+// Fire 1x01, Fire 1x02, P.D. 1x01, Med 1x01, Justice 1x01.
+test("serves episodes in the household's order and per-series and overall progress", async (t) => {
   const baseUrl = await startApp(t);
   const episodes = await request(baseUrl, "/api/episodes");
   const progress = await request(baseUrl, "/api/progress");
 
   assert.deepEqual(
     episodes.body.episodes.slice(0, 3).map((episode) => episode.name),
-    ["First Fire", "First Med", "First P.D."]
+    ["First Fire", "Second Fire", "First P.D."]
   );
   assert.equal(progress.body.overall.total, 5);
   assert.equal(progress.body.overall.watched, 0);
@@ -132,7 +134,7 @@ test("updates, corrects, filters, and resets watch progress", async (t) => {
   const reset = await request(baseUrl, "/api/progress/reset", { method: "POST" });
 
   assert.equal(markWatched.body.progress.overall.watched, 1);
-  assert.equal(markWatched.body.progress.nextEpisode.name, "First Med");
+  assert.equal(markWatched.body.progress.nextEpisode.name, "Second Fire");
   assert.deepEqual(filtered.body.episodes.map((episode) => episode.name), ["Second Fire"]);
   assert.equal(corrected.body.progress.nextEpisode.name, "First Fire");
   assert.equal(reset.body.progress.overall.watched, 0);
@@ -150,13 +152,13 @@ test("sets where we are in one series or in the whole chronology", async (t) => 
   assert.deepEqual(await watched(), ["First Fire", "Second Fire"]);
   const before = (await request(baseUrl, "/api/episodes?show=fire")).body.episodes[0].watchedAt;
 
-  // Order: First Fire, First Med, First P.D., Second Fire, First Justice.
-  await here(2001, "all");
-  assert.deepEqual(await watched(), ["First Fire", "First Med", "First P.D."]);
+  // Order: First Fire, Second Fire, First P.D., First Med, First Justice.
+  await here(3001, "all");
+  assert.deepEqual(await watched(), ["First Fire", "Second Fire", "First P.D.", "First Med"]);
   assert.equal((await request(baseUrl, "/api/episodes?show=fire")).body.episodes[0].watchedAt, before);
 
   await here(1001, "series");
-  assert.deepEqual(await watched(), ["First Fire", "First Med", "First P.D."]);
+  assert.deepEqual(await watched(), ["First Fire", "First P.D.", "First Med"]);
   assert.equal((await here(999, "series")).response.status, 404);
   assert.equal((await here(1001, "everything")).response.status, 400);
 });
@@ -193,6 +195,28 @@ test("launches only the configured Roku channel", async (t) => {
   assert.deepEqual(launch.body, { launched: true, channelName: "Peacock", episodeRequested: false });
   assert.equal(requests[0].url, "http://192.168.1.50:8060/launch/151908");
   assert.equal(requests[0].options.method, "POST");
+});
+
+test("sends only the Play key for pause and resume", async (t) => {
+  const requests = [];
+  const baseUrl = await startApp(t, {
+    rokuConfig: createRokuConfig({ ROKU_HOST: "192.168.1.50", ROKU_CHANNEL_ID: "13" }),
+    fetchImpl: async (url, options) => {
+      requests.push({ url, options });
+      return new Response("", { status: 200 });
+    }
+  });
+  const pressed = await request(baseUrl, "/api/roku/play-pause", { method: "POST" });
+
+  assert.equal(pressed.response.status, 200);
+  assert.deepEqual(pressed.body, { pressed: true });
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, "http://192.168.1.50:8060/keypress/Play");
+  assert.equal(requests[0].options.method, "POST");
+
+  const unconfigured = await startApp(t);
+  const refused = await request(unconfigured, "/api/roku/play-pause", { method: "POST" });
+  assert.equal(refused.response.status, 503);
 });
 
 test("opens a saved Prime Video episode, and only the channel without one", async (t) => {

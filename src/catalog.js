@@ -1,3 +1,4 @@
+import WATCH_ORDER from "../data/watch-order.json" with { type: "json" };
 import { TVMAZE_SHOWS } from "./tvmaze.js";
 
 export const SERIES = TVMAZE_SHOWS.map(({ key }) => key);
@@ -9,6 +10,33 @@ const SERIES_ORDER = new Map([
   ["pd", 2],
   ["justice", 3]
 ]);
+
+// The household's viewing order (data/watch-order.json, from an in-universe timeline): the place of
+// each listed episode, and the crossover parts of other shows to watch just before it.
+export function indexWatchOrder(order) {
+  const positions = new Map();
+  const notes = new Map();
+  let pending = [];
+  for (const item of order) {
+    if (typeof item?.other === "string") {
+      pending.push(item.title ? `${item.other} \u201c${item.title}\u201d` : item.other);
+      continue;
+    }
+    const match = /^(fire|pd|med|justice) (\d+)x(\d+)$/.exec(item?.episode ?? "");
+    const key = match && `${match[1]} ${Number(match[2])}x${Number(match[3])}`;
+    if (!key || positions.has(key)) {
+      throw new Error(`watch-order.json: invalid or repeated entry "${item?.episode}".`);
+    }
+    positions.set(key, positions.size);
+    if (pending.length) {
+      notes.set(key, pending);
+      pending = [];
+    }
+  }
+  return { positions, notes };
+}
+
+const HOUSEHOLD_ORDER = indexWatchOrder(WATCH_ORDER.order);
 
 function validateCrossovers(crossovers, episodesByKey) {
   if (!Array.isArray(crossovers)) {
@@ -163,7 +191,7 @@ export function replaceEpisodeCatalog(database, shows, crossovers, importedAt = 
   return { episodeCount: episodes.length, crossoverCount: validatedCrossovers.length };
 }
 
-export function listOrderedEpisodes(database) {
+export function listOrderedEpisodes(database, watchOrder = HOUSEHOLD_ORDER) {
   const rows = database.prepare(`
     SELECT
       e.tvmaze_id, e.series_key, s.name AS series_name, e.season, e.number,
@@ -197,6 +225,21 @@ export function listOrderedEpisodes(database) {
     return seriesOrder || a.season - b.season || a.number - b.number;
   });
 
+  // Then the household's order: a listed episode takes its place in the list; one that is not
+  // listed (aired after the list was written) comes right after the last listed episode that aired
+  // before it. The sort is stable, so unlisted episodes keep their air order.
+  const keyOf = (row) => `${row.series_key} ${row.season}x${row.number}`;
+  let lastListed = -1;
+  const rank = new Map(rows.map((row) => {
+    const position = watchOrder.positions.get(keyOf(row));
+    if (position !== undefined) {
+      lastListed = Math.max(lastListed, position);
+      return [row, position];
+    }
+    return [row, lastListed + 0.5];
+  }));
+  rows.sort((a, b) => rank.get(a) - rank.get(b));
+
   return rows.map((row, index) => ({
     id: row.tvmaze_id,
     series: row.series_key,
@@ -210,6 +253,7 @@ export function listOrderedEpisodes(database) {
     watchedAt: row.watched_at,
     primeVideoId: row.prime_video_id,
     overallPosition: index + 1,
+    watchBefore: watchOrder.notes.get(keyOf(row)) ?? [],
     crossover: row.crossover_id ? {
       id: row.crossover_id,
       title: row.crossover_title,

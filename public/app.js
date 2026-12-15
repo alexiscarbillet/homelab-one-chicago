@@ -3,6 +3,7 @@ const nextHeading = document.querySelector("#next-heading");
 const nextDetails = document.querySelector("#next-details");
 const markNextButton = document.querySelector("#mark-next");
 const launchRokuButton = document.querySelector("#launch-roku");
+const rokuPlayPauseButton = document.querySelector("#roku-play-pause");
 const rokuMessage = document.querySelector("#roku-message");
 const rokuNote = document.querySelector("#roku-note");
 const overallCount = document.querySelector("#overall-count");
@@ -90,6 +91,11 @@ function updateNextEpisode() {
   nextHeading.textContent = `${nextEpisode.seriesName} — ${nextEpisode.name}`;
   nextDetails.textContent =
     `${episodeCode(nextEpisode)} · ${dateLabel(nextEpisode.airdate)} · Overall #${nextEpisode.overallPosition}`;
+  // A crossover part from another show comes first (it is not tracked here).
+  if (nextEpisode.watchBefore?.length) {
+    nextDetails.append(document.createElement("br"),
+      makeElement("strong", "watch-before", `Watch first: ${nextEpisode.watchBefore.join(", then ")}`));
+  }
   markNextButton.disabled = false;
 }
 
@@ -273,6 +279,9 @@ function renderEpisode(episode) {
     meta.append(crossover);
   }
   main.append(meta, title, details);
+  if (episode.watchBefore?.length) {
+    main.insertBefore(makeElement("p", "watch-before", `Watch first: ${episode.watchBefore.join(", then ")} (another show, not tracked here)`), title);
+  }
 
   const watchedLabel = makeElement("label", "watched-control");
   const checkbox = makeElement("input");
@@ -409,6 +418,7 @@ async function refresh() {
   renderEpisodes();
   renderPosition();
   launchRokuButton.disabled = !rokuConfig.configured || !progress.nextEpisode;
+  rokuPlayPauseButton.hidden = !rokuConfig.configured;
   const opensEpisode = rokuConfig.episodeLaunch && Boolean(progress.nextEpisode?.primeVideoId);
   if (!rokuConfig.configured) {
     launchRokuButton.textContent = "Configure Roku to launch";
@@ -447,6 +457,21 @@ markNextButton.addEventListener("click", async () => {
 launchRokuButton.addEventListener("click", () => {
   if (nextEpisode) {
     launchOnRoku(launchRokuButton, nextEpisode);
+  }
+});
+
+rokuPlayPauseButton.addEventListener("click", async () => {
+  rokuPlayPauseButton.disabled = true;
+  rokuMessage.className = "roku-message";
+  try {
+    await request("/api/roku/play-pause", { method: "POST" });
+    rokuMessage.textContent = "Pause / resume sent to Roku.";
+    rokuMessage.classList.add("is-success");
+  } catch (error) {
+    rokuMessage.textContent = error.message;
+    rokuMessage.classList.add("is-error");
+  } finally {
+    rokuPlayPauseButton.disabled = false;
   }
 });
 

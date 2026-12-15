@@ -135,6 +135,27 @@ export async function launchRokuChannel(config, fetchImpl = fetch, contentId = n
   return { launched: true, channelName: config.channelName, episodeRequested };
 }
 
+// Play toggles play and pause on Roku, in any channel; it is the only remote key the app sends.
+export async function pressRokuPlayPause(config, fetchImpl = fetch) {
+  if (!config.configured) {
+    throw new RokuError(503, "Configure ROKU_HOST and ROKU_CHANNEL_ID to enable Roku launch.");
+  }
+  let response;
+  try {
+    response = await fetchImpl(`http://${config.host}:${ECP_PORT}/keypress/Play`, {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    });
+  } catch {
+    throw new RokuError(502, "The Roku device could not be reached.");
+  }
+  if (!response.ok) {
+    throw new RokuError(502, `Roku ECP returned HTTP ${response.status}.`);
+  }
+  return { pressed: true };
+}
+
 export async function pollRoku(config, fetchImpl = fetch) {
   if (!config.configured) {
     return {

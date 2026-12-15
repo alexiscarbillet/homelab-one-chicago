@@ -6,7 +6,9 @@ locally maintained map of crossover events.
 
 ## Features
 
-- Browse all imported aired, numbered episodes in original airdate/time order.
+- Browse all imported aired, numbered episodes in the household's viewing order
+  (see "Viewing order"), with a reminder where a crossover part of another show
+  (Law & Order: SVU, FBI) comes first.
 - Filter by series and watch status, or search episode titles and numbers.
 - Track watched episodes per series and across the full chronology. Correct
   individual marks, or (admin only) reset all progress.
@@ -16,7 +18,8 @@ locally maintained map of crossover events.
   only tells which app is open, so the app cannot read it from Prime Video.
 - Launch a configured Roku streaming channel with an explicit button. On Prime
   Video, an episode with a saved link is opened directly (see "Prime Video
-  episodes"); otherwise select the listed episode on the TV.
+  episodes"); otherwise select the listed episode on the TV. A Pause / resume
+  button sends the Roku Play key, the only remote key the app uses.
 - Expose application, database, and Roku ECP health at `/metrics` (on
   `METRICS_PORT` when set), and
   `/healthz` for the HTTP/database health check.
@@ -42,8 +45,22 @@ The importer checks the expected TVMaze show records and validates all manual
 crossover references before applying an atomic update. Existing watch progress
 is preserved. A failed import leaves the prior catalog intact.
 
+## Viewing order
+
+[`data/watch-order.json`](data/watch-order.json) is the order we watch in: the
+in-universe timeline of
+[this post](https://petitcartonvert.tumblr.com/post/158289265736/chicago-franchise-episodes-timeline)
+(630 entries, last updated 2023-10-02, up to Chicago Fire 11x22). Each
+`episode` entry (`"fire 2x20"`) takes its place in the list; each `other` entry
+(7 parts of Law & Order: SVU and FBI) is shown as "Watch first" on the next
+episode. An episode the list does not have, such as every episode aired after
+it, comes right after the last listed episode aired before it, so new seasons
+follow in air-date order. Titles in the file are for reading only. Checked
+against TVMaze on 2026-12-15: every listed episode exists, none aired up to the
+end of the list is missing.
+
 Edit [`data/crossovers.json`](data/crossovers.json) to curate crossover event
-parts and their viewing order. Each entry identifies series, season, episode
+parts and their labels. Each entry identifies series, season, episode
 number, expected TVMaze title, and its position, with a source link. The
 current map includes the April 2014 and March 2017 events and *Infection*; add verified events
 to this file as needed. If TVMaze changes a referenced title or episode

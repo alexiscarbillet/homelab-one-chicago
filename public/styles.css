@@ -753,3 +753,6 @@ h1 span {
   opacity: .7;
 }
 .home-link:hover, .home-link:focus-visible { opacity: 1; background: rgb(128 128 128 / 18%); }
+
+/* A crossover part of another show (Law & Order: SVU, FBI) to watch before an episode. */
+.watch-before { margin: 4px 0; color: light-dark(#a3470a, #fbbf24); font-size: 13px; font-weight: 700; }

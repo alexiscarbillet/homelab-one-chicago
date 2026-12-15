@@ -13,6 +13,7 @@ import {
   createRokuConfig,
   escapePrometheusLabel,
   launchRokuChannel,
+  pressRokuPlayPause,
   pollRoku
 } from "./roku.js";
 
@@ -405,6 +406,10 @@ export function createApp({
           : findEpisode(database, payload.episodeId).primeVideoId;
         const result = await launchRokuChannel(rokuConfig, fetchImpl, contentId);
         return sendJson(response, 200, result);
+      }
+      if (request.method === "POST" && pathname === "/api/roku/play-pause") {
+        requireBrowserAction(request);
+        return sendJson(response, 200, await pressRokuPlayPause(rokuConfig, fetchImpl));
       }
 
       const route = parseEpisodeRoute(pathname);

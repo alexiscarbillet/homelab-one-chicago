@@ -206,3 +206,33 @@ test("rejects unexpected TVMaze show matches instead of importing them", async (
     /did not match the expected/
   );
 });
+
+test("the household's watch order: reminders, and episodes newer than the list by air date", async () => {
+  const { indexWatchOrder } = await import("../src/catalog.js");
+  const order = indexWatchOrder([
+    { episode: "fire 1x01", title: "Pilot" },
+    { other: "Law & Order: SVU 15x15", title: "Comic Perversion" },
+    { episode: "pd 1x6", title: "Conventions" },
+    { episode: "fire 1x02", title: "Mon Amour" }
+  ]);
+  assert.deepEqual([...order.positions], [["fire 1x1", 0], ["pd 1x6", 1], ["fire 1x2", 2]]);
+  assert.deepEqual(order.notes.get("pd 1x6"), ["Law & Order: SVU 15x15 \u201cComic Perversion\u201d"]);
+  assert.throws(() => indexWatchOrder([{ episode: "fire 1x01" }, { episode: "fire 1x1" }]), /repeated/);
+  assert.throws(() => indexWatchOrder([{ episode: "svu 1x01" }]), /invalid/);
+
+  // The fixtures (Fire 2x20, P.D. 1x12, Med 1x01) are all in the real list: its order decides, and
+  // P.D. 1x12 carries no reminder. An episode the list does not have follows it by air date.
+  const shows = fixtureShows();
+  shows[0].episodes.push({ ...shows[0].episodes[0], tvmazeId: 9999, season: 12, number: 1, name: "Newer",
+    airdate: "2024-01-17", airtime: "21:00", airstamp: "2024-01-18T02:00:00.000Z" });
+  const database = createDatabase(":memory:");
+  try {
+    replaceEpisodeCatalog(database, shows, CROSSOVERS, new Date("2026-01-01T00:00:00.000Z"));
+    const episodes = listOrderedEpisodes(database);
+    assert.deepEqual(episodes.map(({ name }) => name), ["A Dark Day", "8:30 PM", "Derailed", "Newer"]);
+    assert.deepEqual(episodes.map(({ watchBefore }) => watchBefore.length), [0, 0, 0, 0]);
+    assert.deepEqual(episodes.map(({ overallPosition }) => overallPosition), [1, 2, 3, 4]);
+  } finally {
+    database.close();
+  }
+});
