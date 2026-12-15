@@ -19,7 +19,7 @@ locally maintained map of crossover events.
 - Launch a configured Roku streaming channel with an explicit button. On Prime
   Video, an episode with a saved link is opened directly (see "Prime Video
   episodes"); otherwise select the listed episode on the TV. A Pause / resume
-  button sends the Roku Play key, the only remote key the app uses.
+  button sends the Roku Play key.
 - Play the next episodes automatically, in the household's order (see
   "Autoplay").
 - Expose application, database, and Roku ECP health at `/metrics` (on
@@ -132,6 +132,10 @@ countdown that can be cancelled.
   when the player closes or starts another video in its last 5% (the length
   comes from the imported page; without one, after 35 minutes). The position
   alone is not enough: it can run past the listed length.
+- Prime Video asks "Who's watching?" at every launch, with the last profile
+  highlighted. After an automatic launch the app presses OK once, about 20
+  seconds later and only if nothing is playing or loading. After "Play on Roku",
+  choose the profile yourself.
 - A pause waits as long as needed. Leaving Prime Video, starting another video
   or turning the TV off ends autoplay, and nothing opens.
 - It also stops, and says why, before an episode without a link, before a

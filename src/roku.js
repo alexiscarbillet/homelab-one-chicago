@@ -135,14 +135,19 @@ export async function launchRokuChannel(config, fetchImpl = fetch, contentId = n
   return { launched: true, channelName: config.channelName, episodeRequested };
 }
 
-// Play toggles play and pause on Roku, in any channel; it is the only remote key the app sends.
-export async function pressRokuPlayPause(config, fetchImpl = fetch) {
+// Play toggles play and pause on Roku, in any channel.
+export const pressRokuPlayPause = (config, fetchImpl) => pressRokuKey(config, fetchImpl, "Play");
+
+// OK on the remote: accepts the profile Prime Video highlights after an automatic launch.
+export const pressRokuOk = (config, fetchImpl) => pressRokuKey(config, fetchImpl, "Select");
+
+async function pressRokuKey(config, fetchImpl = fetch, key) {
   if (!config.configured) {
     throw new RokuError(503, "Configure ROKU_HOST and ROKU_CHANNEL_ID to enable Roku launch.");
   }
   let response;
   try {
-    response = await fetchImpl(`http://${config.host}:${ECP_PORT}/keypress/Play`, {
+    response = await fetchImpl(`http://${config.host}:${ECP_PORT}/keypress/${key}`, {
       method: "POST",
       redirect: "error",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
@@ -167,7 +172,7 @@ export async function queryRokuPlayer(config, fetchImpl = fetch) {
       fetchXml(`${root}/query/active-app`, fetchImpl).then(activeApp)
     ]);
   } catch {
-    return { reachable: false, inChannel: false, playing: false, paused: false, seconds: null };
+    return { reachable: false, inChannel: false, idle: false, playing: false, paused: false, seconds: null };
   }
   const state = playerXml.match(/<player\b[^>]*\bstate=["']([^"']*)["']/i)?.[1] ?? "";
   const plugin = playerXml.match(/<plugin\b[^>]*\bid=["']([^"']*)["']/i)?.[1] ?? "";
@@ -176,6 +181,8 @@ export async function queryRokuPlayer(config, fetchImpl = fetch) {
   return {
     reachable: true,
     inChannel: app?.id === config.channelId,
+    // Nothing plays or loads ("open", "startup"): the channel shows one of its own screens.
+    idle: ["", "none", "close", "stop"].includes(state),
     playing,
     paused: playing && state === "pause",
     seconds: playing && Number.isInteger(position) ? Math.floor(position / 1000) : null

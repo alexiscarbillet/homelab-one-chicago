@@ -22,7 +22,7 @@ function setup(t, { count = 6, linked = count } = {}) {
   for (let n = 1; n <= linked; n += 1) {
     database.prepare("INSERT INTO prime_video_ids VALUES (?, ?, ?)").run(5900 + n, gti(n), LENGTH);
   }
-  const tv = { on: true, app: "13", state: "close", seconds: null, launched: [] };
+  const tv = { on: true, app: "13", state: "close", seconds: null, launched: [], keys: [] };
   let time = Date.parse("2026-12-15T20:00:00Z");
   const autoplay = createAutoplay({
     database,
@@ -33,6 +33,10 @@ function setup(t, { count = 6, linked = count } = {}) {
       const { pathname, searchParams } = new URL(url);
       if (pathname.startsWith("/launch/")) {
         tv.launched.push(searchParams.get("contentID"));
+        return new Response("");
+      }
+      if (pathname.startsWith("/keypress/")) {
+        tv.keys.push(pathname);
         return new Response("");
       }
       if (pathname === "/query/active-app") return new Response(`<active-app><app id="${tv.app}">App</app></active-app>`);
@@ -168,6 +172,28 @@ test("stops with the reason when the next episode has no link, and after four in
   assert.match((await long.at(5, { state: "close" })).message, /Still there\? 4 episodes/);
   assert.deepEqual(long.tv.launched, [gti(2), gti(3), gti(4)]);
   assert.deepEqual(long.watched(), [1, 2, 3, 4]);
+});
+
+test("accepts the highlighted profile once, only after an automatic launch", async (t) => {
+  const app = setup(t);
+  app.autoplay.start(app.episodes()[0]);
+  await app.at(30);
+  await app.at(30);
+  assert.deepEqual(app.tv.keys, []); // launched by hand: somebody chooses
+  await app.at(30, { state: "play", seconds: 10 });
+  await app.at(2480, { seconds: LENGTH });
+  await app.at(5, { state: "close" });
+  await app.at(20);
+  await app.at(5);
+  assert.deepEqual(app.tv.keys, []); // too early
+  await app.at(20, { state: "open" });
+  assert.deepEqual(app.tv.keys, []); // already loading
+  await app.at(5, { state: "close" });
+  await app.at(5);
+  assert.deepEqual(app.tv.keys, ["/keypress/Select"]);
+  assert.equal((await app.at(5, { state: "play", seconds: 3 })).phase, "watching");
+  await app.at(5);
+  assert.equal(app.tv.keys.length, 1);
 });
 
 test("the TV's own menu does not stop it", async (t) => {

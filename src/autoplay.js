@@ -1,5 +1,5 @@
 import { listOrderedEpisodes } from "./catalog.js";
-import { launchRokuChannel, queryRokuPlayer } from "./roku.js";
+import { launchRokuChannel, pressRokuOk, queryRokuPlayer } from "./roku.js";
 
 // Opens the next episode of the household's order when the one launched from the app ends.
 //
@@ -52,7 +52,7 @@ export function createAutoplay({ database, rokuConfig, fetchImpl, clock, onError
     message = null;
     session = {
       episode, count, phase: "starting", since: now(),
-      position: null, paused: false, misses: 0, away: 0, next: null, nextAt: null
+      position: null, paused: false, misses: 0, away: 0, okPressed: false, next: null, nextAt: null
     };
   }
 
@@ -113,6 +113,14 @@ export function createAutoplay({ database, rokuConfig, fetchImpl, clock, onError
       if (started) {
         current.phase = "watching";
       } else {
+        // Prime Video asks "Who's watching?" at every launch, with the last profile highlighted.
+        // After an automatic launch nobody holds the remote: accept it, once, and only when nothing
+        // plays or loads. After a launch by hand, somebody may be choosing another profile.
+        if (current.count > 1 && !current.okPressed && player.inChannel && player.idle) {
+          current.okPressed = true;
+          await pressRokuOk(rokuConfig, fetchImpl);
+          return;
+        }
         if (elapsed > START_LIMIT_MS) stop(`${label(current.episode)} did not start on the TV: autoplay stopped.`);
         return;
       }
