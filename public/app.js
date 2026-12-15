@@ -1,4 +1,4 @@
-import { readPrimeSeasonPage } from "/prime-page.js";
+import { importNotes, readPrimeSeasonPage, seasonsToSave } from "/prime-page.js";
 
 const pageError = document.querySelector("#page-error");
 const nextHeading = document.querySelector("#next-heading");
@@ -118,6 +118,11 @@ function renderProgress() {
   overallBar.setAttribute("aria-valuenow", String(progress.overall.percent));
   overallBar.setAttribute("aria-valuetext", `${progress.overall.percent}% complete`);
   overallBar.querySelector("span").style.width = `${progress.overall.percent}%`;
+  // LAST_SEASONS can hide a whole series.
+  document.querySelector("#shows").textContent = progress.series.map(({ name }) => name).join(" · ");
+  for (const option of [...seriesFilter.options]) {
+    if (option.value !== "all" && !progress.series.some(({ key }) => key === option.value)) option.remove();
+  }
   seriesProgress.replaceChildren();
   for (const series of progress.series) {
     const item = makeElement("article", "series-card");
@@ -274,16 +279,10 @@ document.addEventListener("visibilitychange", () => {
 const seriesName = (key) => progress.series.find((series) => series.key === key)?.name ?? key;
 
 async function importSeasonPage(file) {
-  const { listed, ...season } = readPrimeSeasonPage(await file.text());
+  const page = readPrimeSeasonPage(await file.text());
+  const { listed, ...season } = page;
   const result = await request("/api/prime-video/season", { method: "PUT", body: JSON.stringify(season) });
-  const notes = [];
-  if (listed > season.episodes.length) {
-    notes.push(`the page lists ${listed} episodes but only ${season.episodes.length} were loaded: scroll to the end and save it again`);
-  }
-  if (result.unknown.length > 0) notes.push(`not in this list: episode ${result.unknown.join(", ")}`);
-  if (listed !== result.inCatalog) {
-    notes.push(`Prime has ${listed} episodes and this app ${result.inCatalog}: check that the numbers match`);
-  }
+  const notes = importNotes(page, result);
   return `${seriesName(season.series)} season ${season.season}: ${result.saved} links saved${notes.length ? ` (${notes.join("; ")})` : ""}.`;
 }
 
@@ -313,7 +312,7 @@ async function renderPrimeImport() {
   const missing = left.filter(({ primeVideoId }) => !primeVideoId);
   primeImportCount.textContent = `· ${left.length - missing.length} of ${left.length} episodes left to watch`;
   const { seasons } = await request("/api/prime-video/seasons");
-  const wanted = [...new Map(missing.map(({ series, season }) => [`${series} ${season}`, { series, season }])).values()];
+  const wanted = seasonsToSave(episodes);
   primeImportNext.replaceChildren(wanted.length ? "Next seasons to save: " : "Every episode left to watch has its link.");
   wanted.slice(0, 6).forEach(({ series, season }, index) => {
     const text = `${seriesName(series)} ${season}`;

@@ -212,15 +212,7 @@ function prometheusMetrics(database, dbPath, roku) {
   const queryStart = performance.now();
   database.prepare("SELECT 1").get();
   const queryDuration = (performance.now() - queryStart) / 1000;
-  const seriesCounts = database.prepare(`
-    SELECT series_key, COUNT(*) AS total,
-      SUM(CASE WHEN watched_at IS NOT NULL THEN 1 ELSE 0 END) AS watched
-    FROM episodes
-    WHERE active = 1
-    GROUP BY series_key
-  `).all();
-  const total = seriesCounts.reduce((sum, row) => sum + row.total, 0);
-  const watched = seriesCounts.reduce((sum, row) => sum + row.watched, 0);
+  const { series: seriesCounts, overall: { total, watched } } = getProgress(database);
   const importedAt = Date.parse(database.prepare("SELECT imported_at FROM catalog_state WHERE id = 1").get()?.imported_at ?? "");
   const dbSize = dbPath === ":memory:" ? 0 : fileSizeOrZero(resolve(dbPath));
   const walSize = dbPath === ":memory:" ? 0 : fileSizeOrZero(resolve(`${dbPath}-wal`));
@@ -229,7 +221,7 @@ function prometheusMetrics(database, dbPath, roku) {
     "# TYPE homelab_one_chicago_episodes_total gauge"
   ];
   for (const series of SERIES) {
-    const row = seriesCounts.find((entry) => entry.series_key === series);
+    const row = seriesCounts.find((entry) => entry.key === series);
     lines.push(`homelab_one_chicago_episodes_total{series="${series}"} ${row?.total ?? 0}`);
   }
   lines.push(
@@ -237,7 +229,7 @@ function prometheusMetrics(database, dbPath, roku) {
     "# TYPE homelab_one_chicago_episodes_watched_total gauge"
   );
   for (const series of SERIES) {
-    const row = seriesCounts.find((entry) => entry.series_key === series);
+    const row = seriesCounts.find((entry) => entry.key === series);
     lines.push(`homelab_one_chicago_episodes_watched_total{series="${series}"} ${row?.watched ?? 0}`);
   }
   lines.push(

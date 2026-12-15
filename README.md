@@ -78,6 +78,11 @@ DEV_IDENTITY=admin:alice npm start   # signed in as alice, admin
 
 Open [http://localhost:8080](http://localhost:8080). The default SQLite
 database is `./data/one-chicago.sqlite`; set `DB_PATH` to use another file.
+`LAST_SEASONS` sets the last season to show of some series, such as
+`fire=11,justice=0`; 0 hides the series, and a series that is not named is shown
+whole. Nothing is deleted: remove the limit and the episodes come back with their
+links and watched dates.
+
 Run `npm test` for the API, ordering, import-validation, and Roku tests.
 
 ## Roku configuration
@@ -106,6 +111,14 @@ season at once: open the season on primevideo.com, scroll to its last episode,
 save the page (Ctrl+S, "HTML only") and choose the file. The browser reads it
 (`public/prime-page.js`) and sends only the episode numbers, Amazon IDs and
 lengths. Once a show has one imported season, the app links to its other ones.
+
+`node scripts/import-season-pages.js`, on a Windows laptop with a lab
+certificate, saves the clicks: it opens the next season page in your browser,
+waits for the file you save in Downloads, adds its links to the app and opens
+the next page. Press Enter to skip a season that Prime Video does not have.
+Saving stays yours to do; the script downloads nothing from
+Prime Video.
+
 A single link can also be pasted with "Add Prime Video link". "Play on Roku" sends
 `/launch/13?contentID=<id>&mediaType=episode`. Without a link, the button opens
 the channel as before.

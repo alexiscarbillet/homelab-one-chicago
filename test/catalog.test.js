@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getProgress, listOrderedEpisodes, replaceEpisodeCatalog } from "../src/catalog.js";
+import { getProgress, listOrderedEpisodes, parseLastSeasons, replaceEpisodeCatalog } from "../src/catalog.js";
 import { createDatabase } from "../src/database.js";
 import { fetchEpisodeCatalog, TVMAZE_SHOWS } from "../src/tvmaze.js";
 
@@ -96,6 +96,24 @@ test("validates crossover references and orders mapped parts before schedule tie
   } finally {
     database.close();
   }
+});
+
+test("LAST_SEASONS hides the later seasons and whole series, without deleting them", () => {
+  const database = createDatabase(":memory:");
+  replaceEpisodeCatalog(database, fixtureShows(), CROSSOVERS);
+  const all = listOrderedEpisodes(database);
+  const limits = parseLastSeasons("fire=1, pd=1,justice=0");
+  const shown = listOrderedEpisodes(database, undefined, limits);
+  assert.deepEqual(shown.map(({ id }) => id), all.filter(({ series }) => ["pd", "med"].includes(series)).map(({ id }) => id));
+  assert.deepEqual(shown.map(({ overallPosition }) => overallPosition), shown.map((_, index) => index + 1));
+  const progress = getProgress(database, limits);
+  assert.deepEqual(progress.series.map(({ key, total }) => [key, total > 0]), [["fire", false], ["pd", true], ["med", true]]);
+  assert.equal(progress.overall.total, shown.length);
+  assert.equal(listOrderedEpisodes(database, undefined, parseLastSeasons("")).length, all.length);
+  for (const value of ["fire", "fire=-1", "other=2", "fire=1,fire=2"]) {
+    assert.throws(() => parseLastSeasons(value), /LAST_SEASONS/, value);
+  }
+  database.close();
 });
 
 test("rejects a stale manual crossover map without replacing the existing catalog", () => {

@@ -38,6 +38,22 @@ export function indexWatchOrder(order) {
 
 const HOUSEHOLD_ORDER = indexWatchOrder(WATCH_ORDER.order);
 
+// LAST_SEASONS="fire=11,justice=0": the last season to show of a series, 0 to hide it. The others are
+// shown whole. Nothing is deleted: hidden episodes keep their links and watched dates.
+export function parseLastSeasons(value = "") {
+  const limits = new Map();
+  for (const item of value.split(",").map((part) => part.trim()).filter(Boolean)) {
+    const [, series, season] = /^([a-z]+)=(\d{1,2})$/.exec(item) ?? [];
+    if (!SERIES.includes(series) || limits.has(series)) {
+      throw new Error(`LAST_SEASONS: invalid or repeated entry "${item}".`);
+    }
+    limits.set(series, Number(season));
+  }
+  return limits;
+}
+
+const HOUSEHOLD_LAST_SEASONS = parseLastSeasons(process.env.LAST_SEASONS);
+
 function validateCrossovers(crossovers, episodesByKey) {
   if (!Array.isArray(crossovers)) {
     throw new Error("The crossover map must be an array.");
@@ -191,7 +207,7 @@ export function replaceEpisodeCatalog(database, shows, crossovers, importedAt = 
   return { episodeCount: episodes.length, crossoverCount: validatedCrossovers.length };
 }
 
-export function listOrderedEpisodes(database, watchOrder = HOUSEHOLD_ORDER) {
+export function listOrderedEpisodes(database, watchOrder = HOUSEHOLD_ORDER, lastSeasons = HOUSEHOLD_LAST_SEASONS) {
   const rows = database.prepare(`
     SELECT
       e.tvmaze_id, e.series_key, s.name AS series_name, e.season, e.number,
@@ -240,7 +256,8 @@ export function listOrderedEpisodes(database, watchOrder = HOUSEHOLD_ORDER) {
   }));
   rows.sort((a, b) => rank.get(a) - rank.get(b));
 
-  return rows.map((row, index) => ({
+  const shown = rows.filter((row) => row.season <= (lastSeasons.get(row.series_key) ?? Infinity));
+  return shown.map((row, index) => ({
     id: row.tvmaze_id,
     series: row.series_key,
     seriesName: row.series_name,
@@ -286,9 +303,9 @@ export function setPosition(database, episode, scope, watchedAt) {
   }
 }
 
-export function getProgress(database) {
-  const episodes = listOrderedEpisodes(database);
-  const series = TVMAZE_SHOWS.map(({ key, name }) => {
+export function getProgress(database, lastSeasons = HOUSEHOLD_LAST_SEASONS) {
+  const episodes = listOrderedEpisodes(database, HOUSEHOLD_ORDER, lastSeasons);
+  const series = TVMAZE_SHOWS.filter(({ key }) => lastSeasons.get(key) !== 0).map(({ key, name }) => {
     const matching = episodes.filter((episode) => episode.series === key);
     const watched = matching.filter((episode) => episode.watchedAt !== null).length;
     return {

@@ -35,6 +35,17 @@ function page({ title = "Chicago Fire: caserne 51", season = 1, numbers = [2, 1]
     JSON.stringify({ init: { preparations: { body } } })}</script></html>`;
 }
 
+// The parts of a page as shown after going to a season from the search, without a reload: the data is
+// still the one of the search (or of another page).
+function shown({ title = "Prime Video: Chicago Med - Saison 2", numbers = [1, 2], listed = numbers.length, data = "" } = {}) {
+  const items = numbers.map((n) => `<li id="av-ep-episode-${n - 1}" class="x" data-testid="episode-list-item"><div><h3 class="a"><span class="b">${
+    n}. 24 heures</span></h3></div><input id="selector-${gti(n)}" type="checkbox"><span data-testid="synopsis-${gti(n)}"></span><div data-testid="episode-runtime">${
+    n === 1 ? "43&nbsp;min" : "1&nbsp;h 2&nbsp;min"}</div></li>`).join("");
+  return `<html><head><title>${title}</title></head><body>${data || '<script id="dv-web-page-hydration-data" type="application/json">{"init":{"path":"/search","preparations":{"body":{"containers":[]}}}}</script>'}
+    <a href="https://www.primevideo.com/-/fr/detail/${SEASON_2}?ref_=atv_dp_season_select_s2">Saison 2</a>
+    <div>${listed}&nbsp;épisodes</div>${items}</body></html>`;
+}
+
 function catalog() {
   const database = createDatabase(":memory:");
   replaceEpisodeCatalog(database, [["fire", 59], ["pd", 56], ["med", 2246], ["justice", 12327]].map(([key, id]) => ({
@@ -65,10 +76,31 @@ test("reads the episodes and the other seasons from a saved page", () => {
   }
 });
 
+test("reads what the page shows when its data is about another page", () => {
+  const expected = {
+    series: "med",
+    season: 2,
+    episodes: [{ number: 1, contentId: gti(1), seconds: 2580 }, { number: 2, contentId: gti(2), seconds: 3720 }],
+    listed: 23,
+    seasons: [{ season: 2, contentId: SEASON_2 }]
+  };
+  assert.deepEqual(readPrimeSeasonPage(shown({ listed: 23 })), expected);
+  // Opened on Med season 1, then season 2 chosen in the page.
+  assert.deepEqual(readPrimeSeasonPage(shown({ listed: 23, data: page({ title: "Chicago Med", season: 1 }) })), expected);
+});
+
+test("adds the episodes loaded by scrolling to the page's own data", () => {
+  const { episodes, listed } = readPrimeSeasonPage(shown({ numbers: [1, 2, 3], data: page({ title: "Chicago Med", season: 2, listed: 3 }) }));
+  assert.deepEqual(episodes.map(({ number, seconds }) => [number, seconds]), [[1, 2501], [2, 2502], [3, 3720]]);
+  assert.equal(listed, 3);
+});
+
 test("refuses other pages with a reason", () => {
   assert.throws(() => readPrimeSeasonPage("<html></html>"), /not a saved Prime Video season page/);
   assert.throws(() => readPrimeSeasonPage(page({ title: "Another show" })), /not a season of a One Chicago show/);
+  assert.throws(() => readPrimeSeasonPage(shown({ title: "Prime Video: Another show - Saison 2" })), /not a season of a One Chicago show/);
   assert.throws(() => readPrimeSeasonPage(page({ numbers: [] })), /No episodes/);
+  assert.throws(() => readPrimeSeasonPage(shown({ numbers: [] })), /No episodes/);
 });
 
 test("saves a season, and reports numbers the catalog does not have", () => {
