@@ -11,11 +11,13 @@ const POLL_MS = 5000;
 const COUNTDOWN_MS = 15000;
 const START_GRACE_MS = 20000; // the previous video can still be reported just after a launch
 const START_LIMIT_MS = 10 * 60000; // choosing a profile on the TV takes a while
-const END_SECONDS = 8; // closer to the end than this is the end
-const NEAR_END = 0.9;
+// The end is seen when the player closes or starts another video, never from the position alone: the
+// position can run minutes past the listed length (45:46 seen on 2026-12-15).
+const NEAR_END = 0.95;
 const NEAR_END_UNKNOWN_SECONDS = 35 * 60; // an episode without a known length
 const RESTART_SECONDS = 120; // a position this low after a higher one is another video
 const MAX_MISSES = 6;
+const MAX_AWAY = 3; // the TV's own menu shows up as another app for a few seconds
 const MAX_IN_A_ROW = 4; // somebody asleep should not find half a season marked as watched
 
 const label = ({ seriesName, season, number }) =>
@@ -50,7 +52,7 @@ export function createAutoplay({ database, rokuConfig, fetchImpl, clock, onError
     message = null;
     session = {
       episode, count, phase: "starting", since: now(),
-      position: null, paused: false, misses: 0, next: null, nextAt: null
+      position: null, paused: false, misses: 0, away: 0, next: null, nextAt: null
     };
   }
 
@@ -117,8 +119,11 @@ export function createAutoplay({ database, rokuConfig, fetchImpl, clock, onError
     }
 
     if (!player.inChannel) {
+      current.away += 1;
+      if (current.away < MAX_AWAY) return;
       return stop(`${rokuConfig.channelName} was closed on the TV: autoplay stopped.`);
     }
+    current.away = 0;
     if (!player.playing || player.seconds === null) {
       // Back on the channel's own pages: the episode ended, or somebody left it.
       return isNearEnd(current) ? finish()
@@ -130,8 +135,6 @@ export function createAutoplay({ database, rokuConfig, fetchImpl, clock, onError
     }
     current.position = player.seconds;
     current.paused = player.paused;
-    const length = current.episode.primeVideoSeconds;
-    if (length && player.seconds >= length - END_SECONDS) finish();
   }
 
   async function tick() {

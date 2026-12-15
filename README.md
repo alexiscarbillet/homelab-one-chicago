@@ -128,9 +128,10 @@ launched (`src/autoplay.js`, a request to the Roku every 5 seconds). At its end
 it marks the episode as watched and opens the next one after a 15-second
 countdown that can be cancelled.
 
-- The Roku reports a position but no episode and no length. The length comes
-  from the imported page; an episode with a pasted link only ends when Prime
-  Video moves on by itself.
+- The Roku reports a position but no episode and no length. An episode has ended
+  when the player closes or starts another video in its last 5% (the length
+  comes from the imported page; without one, after 35 minutes). The position
+  alone is not enough: it can run past the listed length.
 - A pause waits as long as needed. Leaving Prime Video, starting another video
   or turning the TV off ends autoplay, and nothing opens.
 - It also stops, and says why, before an episode without a link, before a

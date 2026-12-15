@@ -66,7 +66,11 @@ test("marks the episode at its end and opens the next one after a countdown", as
   assert.equal((await app.at(2300, { seconds: 2320 })).phase, "watching");
   assert.deepEqual(app.watched(), []);
 
-  const ended = await app.at(175, { seconds: LENGTH - 5 });
+  // Past the listed length the episode can still be running.
+  assert.equal((await app.at(300, { seconds: LENGTH + 200 })).phase, "watching");
+  assert.deepEqual(app.watched(), []);
+
+  const ended = await app.at(5, { state: "close" });
   assert.equal(ended.phase, "countdown");
   assert.equal(ended.next.label, "Chicago fire S01E02");
   assert.deepEqual(app.watched(), [1]);
@@ -76,7 +80,7 @@ test("marks the episode at its end and opens the next one after a countdown", as
   assert.deepEqual(app.tv.launched, [gti(2)]);
 
   // The Roku still reports the end of the first episode: the second must not be marked.
-  assert.equal((await app.at(25, { seconds: LENGTH - 2 })).phase, "starting");
+  assert.equal((await app.at(25, { state: "play", seconds: LENGTH - 2 })).phase, "starting");
   assert.equal((await app.at(5, { seconds: 4 })).phase, "watching");
   assert.deepEqual(app.watched(), [1]);
 });
@@ -111,7 +115,12 @@ test("opens nothing when somebody leaves, starts something else or turns the TV 
     const app = setup(t);
     await watching(app);
     await app.at(seconds, { seconds });
-    const status = await app.at(5, change);
+    let status = await app.at(5, change);
+    if (change.app) {
+      assert.equal(status.active, true);
+      await app.at(5);
+      status = await app.at(5);
+    }
     assert.equal(status.active, false);
     assert.match(status.message, reason);
     assert.deepEqual(app.watched(), []);
@@ -128,6 +137,7 @@ test("can be cancelled during the countdown, or by leaving Prime Video", async (
   const app = setup(t);
   await watching(app);
   await app.at(2480, { seconds: LENGTH });
+  assert.equal((await app.at(5, { state: "close" })).phase, "countdown");
   app.autoplay.stop();
   assert.equal((await app.at(60)).active, false);
   assert.deepEqual(app.tv.launched, []);
@@ -135,6 +145,7 @@ test("can be cancelled during the countdown, or by leaving Prime Video", async (
   const left = setup(t);
   await watching(left);
   await left.at(2480, { seconds: LENGTH });
+  await left.at(5, { state: "close" });
   assert.match((await left.at(20, { app: "12", state: "close" })).message, /was not opened/);
   assert.deepEqual(left.tv.launched, []);
 });
@@ -142,18 +153,29 @@ test("can be cancelled during the countdown, or by leaving Prime Video", async (
 test("stops with the reason when the next episode has no link, and after four in a row", async (t) => {
   const app = setup(t, { linked: 1 });
   await watching(app);
-  assert.match((await app.at(2480, { seconds: LENGTH })).message, /S01E02 has no Prime Video link/);
+  await app.at(2480, { seconds: LENGTH });
+  assert.match((await app.at(5, { state: "close" })).message, /S01E02 has no Prime Video link/);
 
   const long = setup(t);
   await watching(long);
   for (let n = 1; n <= 3; n += 1) {
     await long.at(2480, { seconds: LENGTH });
+    await long.at(5, { state: "close" });
     await long.at(20);
-    await long.at(30, { seconds: 10 });
+    await long.at(30, { state: "play", seconds: 10 });
   }
-  assert.match((await long.at(2480, { seconds: LENGTH })).message, /Still there\? 4 episodes/);
+  await long.at(2480, { seconds: LENGTH });
+  assert.match((await long.at(5, { state: "close" })).message, /Still there\? 4 episodes/);
   assert.deepEqual(long.tv.launched, [gti(2), gti(3), gti(4)]);
   assert.deepEqual(long.watched(), [1, 2, 3, 4]);
+});
+
+test("the TV's own menu does not stop it", async (t) => {
+  const app = setup(t);
+  await watching(app);
+  await app.at(1000, { seconds: 1000 });
+  await app.at(5, { app: "menu", state: "close" });
+  assert.equal((await app.at(5, { app: "13", state: "play", seconds: 1002 })).phase, "watching");
 });
 
 test("gives up when the episode never starts", async (t) => {
