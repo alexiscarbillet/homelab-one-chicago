@@ -59,7 +59,15 @@ export function createDatabase(dbPath = defaultDatabasePath()) {
 
     CREATE TABLE IF NOT EXISTS prime_video_ids (
       episode_id INTEGER PRIMARY KEY REFERENCES episodes(tvmaze_id) ON DELETE CASCADE,
-      content_id TEXT NOT NULL
+      content_id TEXT NOT NULL,
+      seconds INTEGER CHECK(seconds IS NULL OR seconds > 0)
+    ) STRICT;
+
+    CREATE TABLE IF NOT EXISTS prime_video_seasons (
+      series_key TEXT NOT NULL REFERENCES shows(series_key) ON DELETE CASCADE,
+      season INTEGER NOT NULL CHECK(season > 0),
+      content_id TEXT NOT NULL,
+      PRIMARY KEY(series_key, season)
     ) STRICT;
 
     CREATE TABLE IF NOT EXISTS catalog_state (
@@ -73,5 +81,9 @@ export function createDatabase(dbPath = defaultDatabasePath()) {
     CREATE INDEX IF NOT EXISTS crossover_episodes_episode_idx
       ON crossover_episodes(episode_id);
   `);
+  // Databases created before the season page import have no episode length.
+  if (!database.prepare("PRAGMA table_info(prime_video_ids)").all().some(({ name }) => name === "seconds")) {
+    database.exec("ALTER TABLE prime_video_ids ADD COLUMN seconds INTEGER CHECK(seconds IS NULL OR seconds > 0)");
+  }
   return database;
 }

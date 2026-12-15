@@ -156,6 +156,32 @@ export async function pressRokuPlayPause(config, fetchImpl = fetch) {
   return { pressed: true };
 }
 
+// What the configured channel plays. The Roku reports no episode and, on Prime Video, no length.
+export async function queryRokuPlayer(config, fetchImpl = fetch) {
+  const root = `http://${config.host}:${ECP_PORT}`;
+  let playerXml;
+  let app;
+  try {
+    [playerXml, app] = await Promise.all([
+      fetchXml(`${root}/query/media-player`, fetchImpl),
+      fetchXml(`${root}/query/active-app`, fetchImpl).then(activeApp)
+    ]);
+  } catch {
+    return { reachable: false, inChannel: false, playing: false, paused: false, seconds: null };
+  }
+  const state = playerXml.match(/<player\b[^>]*\bstate=["']([^"']*)["']/i)?.[1] ?? "";
+  const plugin = playerXml.match(/<plugin\b[^>]*\bid=["']([^"']*)["']/i)?.[1] ?? "";
+  const position = Number.parseInt(elementText(playerXml, "position") ?? "", 10);
+  const playing = plugin === config.channelId && ["play", "pause", "buffer"].includes(state);
+  return {
+    reachable: true,
+    inChannel: app?.id === config.channelId,
+    playing,
+    paused: playing && state === "pause",
+    seconds: playing && Number.isInteger(position) ? Math.floor(position / 1000) : null
+  };
+}
+
 export async function pollRoku(config, fetchImpl = fetch) {
   if (!config.configured) {
     return {

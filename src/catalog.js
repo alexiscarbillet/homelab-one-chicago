@@ -198,7 +198,7 @@ export function listOrderedEpisodes(database, watchOrder = HOUSEHOLD_ORDER) {
       e.name, e.airdate, e.airtime, e.airstamp, e.url, e.watched_at,
       ce.id AS crossover_id, ce.title AS crossover_title,
       ce.source_url AS crossover_source_url, cep.position AS crossover_position,
-      pv.content_id AS prime_video_id
+      pv.content_id AS prime_video_id, pv.seconds AS prime_video_seconds
     FROM episodes e
     JOIN shows s ON s.series_key = e.series_key
     LEFT JOIN crossover_episodes cep ON cep.episode_id = e.tvmaze_id
@@ -252,6 +252,7 @@ export function listOrderedEpisodes(database, watchOrder = HOUSEHOLD_ORDER) {
     tvmazeUrl: row.url,
     watchedAt: row.watched_at,
     primeVideoId: row.prime_video_id,
+    primeVideoSeconds: row.prime_video_seconds,
     overallPosition: index + 1,
     watchBefore: watchOrder.notes.get(keyOf(row)) ?? [],
     crossover: row.crossover_id ? {

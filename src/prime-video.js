@@ -32,3 +32,60 @@ export function parsePrimeVideoId(value) {
     url.pathname.match(/\/(?:detail|dp)\/(?:[^/]+\/)?([A-Z0-9]+)(?:\/|$)/)?.[1] ?? "";
   return CONTENT_ID.test(candidate) ? candidate : null;
 }
+
+const isCount = (value, max) => Number.isInteger(value) && value > 0 && value <= max;
+
+// A season read from a saved page (public/prime-page.js). Returns null when anything in it is off.
+export function parsePrimeSeason(payload, seriesKeys) {
+  const { series, season, episodes, seasons = [] } = payload ?? {};
+  const valid = seriesKeys.includes(series) && isCount(season, 99) &&
+    Array.isArray(episodes) && episodes.length > 0 && episodes.length <= 60 &&
+    episodes.every((episode) => isCount(episode?.number, 99) && CONTENT_ID.test(episode.contentId) &&
+      (episode.seconds === null || isCount(episode.seconds, 20000))) &&
+    new Set(episodes.map(({ number }) => number)).size === episodes.length &&
+    Array.isArray(seasons) && seasons.length <= 60 &&
+    seasons.every((item) => isCount(item?.season, 99) && CONTENT_ID.test(item.contentId));
+  return valid ? { series, season, episodes, seasons } : null;
+}
+
+// Saves the IDs of one season. Numbers the catalog does not have are reported, not guessed.
+export function savePrimeSeason(database, { series, season, episodes, seasons }) {
+  const find = database.prepare(
+    "SELECT tvmaze_id FROM episodes WHERE series_key = ? AND season = ? AND number = ? AND active = 1"
+  );
+  const saveEpisode = database.prepare(`
+    INSERT INTO prime_video_ids(episode_id, content_id, seconds) VALUES (?, ?, ?)
+    ON CONFLICT(episode_id) DO UPDATE SET content_id = excluded.content_id, seconds = excluded.seconds
+  `);
+  const saveSeason = database.prepare(`
+    INSERT INTO prime_video_seasons(series_key, season, content_id) VALUES (?, ?, ?)
+    ON CONFLICT(series_key, season) DO UPDATE SET content_id = excluded.content_id
+  `);
+  const unknown = [];
+  database.exec("BEGIN IMMEDIATE");
+  try {
+    for (const { number, contentId, seconds } of episodes) {
+      const id = find.get(series, season, number)?.tvmaze_id;
+      if (id === undefined) unknown.push(number);
+      else saveEpisode.run(id, contentId, seconds);
+    }
+    if (unknown.length < episodes.length) {
+      for (const item of seasons) saveSeason.run(series, item.season, item.contentId);
+    }
+    database.exec("COMMIT");
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  }
+  const inCatalog = database.prepare(
+    "SELECT COUNT(*) AS n FROM episodes WHERE series_key = ? AND season = ? AND active = 1"
+  ).get(series, season).n;
+  return { saved: episodes.length - unknown.length, unknown, inCatalog };
+}
+
+export function listPrimeSeasons(database) {
+  return database.prepare(`
+    SELECT series_key AS series, season, content_id AS contentId
+    FROM prime_video_seasons ORDER BY series_key, season
+  `).all();
+}

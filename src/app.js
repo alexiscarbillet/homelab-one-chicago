@@ -5,10 +5,11 @@ import { gzipSync } from "node:zlib";
 import { dirname, join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
+import { createAutoplay } from "./autoplay.js";
 import { getProgress, listOrderedEpisodes, SERIES, setPosition } from "./catalog.js";
 import { createDatabase, defaultDatabasePath } from "./database.js";
 import { authzMetrics, identityFromRequest, recordDenied } from "./identity.js";
-import { parsePrimeVideoId } from "./prime-video.js";
+import { listPrimeSeasons, parsePrimeSeason, parsePrimeVideoId, savePrimeSeason } from "./prime-video.js";
 import {
   createRokuConfig,
   escapePrometheusLabel,
@@ -18,11 +19,13 @@ import {
 } from "./roku.js";
 
 const MAX_BODY_BYTES = 4096;
+const MAX_SEASON_BYTES = 16384;
 const ROKU_METRICS_CACHE_MS = 15000;
 const PUBLIC_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../public");
 const STATIC_FILES = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
+  ["/prime-page.js", ["prime-page.js", "text/javascript; charset=utf-8"]],
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
   ["/favicon.svg", ["favicon.svg", "image/svg+xml"]],
   ["/icon-192.png", ["icon-192.png", "image/png"]],
@@ -108,7 +111,7 @@ function sendStatic(response, pathname, request) {
   return true;
 }
 
-function readJson(request) {
+function readJson(request, maxBytes = MAX_BODY_BYTES) {
   return new Promise((resolveBody, rejectBody) => {
     const contentType = request.headers["content-type"] ?? "";
     if (!contentType.toLowerCase().startsWith("application/json")) {
@@ -118,7 +121,7 @@ function readJson(request) {
     }
 
     const declaredLength = Number(request.headers["content-length"] ?? 0);
-    if (declaredLength > MAX_BODY_BYTES) {
+    if (declaredLength > maxBytes) {
       request.resume();
       rejectBody(new HttpError(413, "Request body is too large."));
       return;
@@ -129,7 +132,7 @@ function readJson(request) {
     let oversized = false;
     request.on("data", (chunk) => {
       length += chunk.length;
-      if (length > MAX_BODY_BYTES) {
+      if (length > maxBytes) {
         if (!oversized) {
           oversized = true;
           request.resume();
@@ -306,6 +309,15 @@ export function createApp({
   let cachedRokuState = null;
   let cachedRokuAt = 0;
   let rokuPollInFlight = null;
+  const autoplay = createAutoplay({
+    database,
+    rokuConfig,
+    fetchImpl,
+    clock,
+    onError: (error) => console.error(JSON.stringify({
+      level: "error", event: "autoplay_failed", message: error.message
+    }))
+  });
 
   async function getRokuState() {
     if (cachedRokuState && Date.now() - cachedRokuAt < ROKU_METRICS_CACHE_MS) {
@@ -401,15 +413,35 @@ export function createApp({
         requireBrowserAction(request);
         // Without a body, or for an episode with no saved link, only the channel opens.
         const payload = request.headers["content-type"] ? await readJson(request) : null;
-        const contentId = payload?.episodeId === undefined
-          ? null
-          : findEpisode(database, payload.episodeId).primeVideoId;
-        const result = await launchRokuChannel(rokuConfig, fetchImpl, contentId);
+        const episode = payload?.episodeId === undefined ? null : findEpisode(database, payload.episodeId);
+        const result = await launchRokuChannel(rokuConfig, fetchImpl, episode?.primeVideoId);
+        // Only an episode opened by its ID can be followed. Any other launch ends what was followed.
+        if (payload?.autoplay === true && result.episodeRequested) autoplay.start(episode);
+        else autoplay.stop();
         return sendJson(response, 200, result);
       }
       if (request.method === "POST" && pathname === "/api/roku/play-pause") {
         requireBrowserAction(request);
         return sendJson(response, 200, await pressRokuPlayPause(rokuConfig, fetchImpl));
+      }
+      if (request.method === "GET" && pathname === "/api/roku/autoplay") {
+        return sendJson(response, 200, autoplay.status());
+      }
+      if (request.method === "POST" && pathname === "/api/roku/autoplay/stop") {
+        requireBrowserAction(request);
+        autoplay.stop();
+        return sendJson(response, 200, autoplay.status());
+      }
+      if (request.method === "GET" && pathname === "/api/prime-video/seasons") {
+        return sendJson(response, 200, { seasons: listPrimeSeasons(database) });
+      }
+      if (request.method === "PUT" && pathname === "/api/prime-video/season") {
+        requireBrowserAction(request);
+        const season = parsePrimeSeason(await readJson(request, MAX_SEASON_BYTES), SERIES);
+        if (!season) {
+          throw new HttpError(400, "This season page could not be read.");
+        }
+        return sendJson(response, 200, savePrimeSeason(database, season));
       }
 
       const route = parseEpisodeRoute(pathname);
@@ -426,7 +458,7 @@ export function createApp({
           }
           database.prepare(`
             INSERT INTO prime_video_ids(episode_id, content_id) VALUES (?, ?)
-            ON CONFLICT(episode_id) DO UPDATE SET content_id = excluded.content_id
+            ON CONFLICT(episode_id) DO UPDATE SET content_id = excluded.content_id, seconds = NULL
           `).run(route.episodeId, contentId);
         }
         return sendJson(response, 200, { episode: findEpisode(database, route.episodeId) });
@@ -463,7 +495,11 @@ export function createApp({
     }
   });
 
-  server.on("close", () => database.close());
+  server.on("close", () => {
+    autoplay.stop();
+    database.close();
+  });
+  server.autoplay = autoplay;
   server.database = database;
   server.metrics = async () => prometheusMetrics(database, dbPath, await getRokuState());
   return server;

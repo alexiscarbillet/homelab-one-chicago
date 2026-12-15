@@ -219,6 +219,35 @@ test("sends only the Play key for pause and resume", async (t) => {
   assert.equal(refused.response.status, 503);
 });
 
+test("imports a season, and follows an episode only when asked", async (t) => {
+  const baseUrl = await startApp(t, {
+    rokuConfig: createRokuConfig({ ROKU_HOST: "192.168.1.50", ROKU_CHANNEL_ID: "13" }),
+    fetchImpl: async () => new Response("", { status: 200 })
+  });
+  const contentId = "amzn1.dv.gti.0a1b2c3d-0a1b-2c3d-4e5f-0a1b2c3d4e5f";
+  const send = (method, path, body) => request(baseUrl, path, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
+
+  const imported = await send("PUT", "/api/prime-video/season",
+    { series: "fire", season: 1, episodes: [{ number: 1, contentId, seconds: 2500 }], seasons: [{ season: 2, contentId }] });
+  assert.deepEqual(imported.body, { saved: 1, unknown: [], inCatalog: 2 });
+  assert.equal((await send("PUT", "/api/prime-video/season", { series: "fire" })).response.status, 400);
+  assert.deepEqual((await request(baseUrl, "/api/prime-video/seasons")).body.seasons, [{ series: "fire", season: 2, contentId }]);
+
+  const status = async () => (await request(baseUrl, "/api/roku/autoplay")).body;
+  await send("POST", "/api/roku/launch", { episodeId: 1001 });
+  assert.equal((await status()).active, false);
+  await send("POST", "/api/roku/launch", { episodeId: 1001, autoplay: true });
+  assert.deepEqual((await status()).episode, { id: 1001, label: "Chicago Fire S01E01", name: "First Fire" });
+  assert.equal((await send("POST", "/api/roku/autoplay/stop")).body.active, false);
+  // Without a link the channel opens, but there is nothing to follow.
+  await send("POST", "/api/roku/launch", { episodeId: 1002, autoplay: true });
+  assert.equal((await status()).active, false);
+
+  // A link typed by hand has no known length.
+  const edited = await send("PUT", "/api/episodes/1001/prime-video", { link: "B01BLX41NG" });
+  assert.equal(edited.body.episode.primeVideoSeconds, null);
+});
+
 test("opens a saved Prime Video episode, and only the channel without one", async (t) => {
   const urls = [];
   const baseUrl = await startApp(t, {

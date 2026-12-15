@@ -243,6 +243,62 @@ h1 span {
   font-size: 12px;
 }
 
+.autoplay {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  font-size: 13px;
+}
+
+.autoplay[hidden] { display: none; }
+
+.autoplay label {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.autoplay input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+.prime-import {
+  margin-bottom: 11px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 13px;
+}
+
+.prime-import summary {
+  padding: 12px 0;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.prime-import summary span { color: var(--muted); font-weight: 400; }
+.prime-import p { margin: 0 0 12px; }
+.prime-import ul { margin: 12px 0; padding-left: 18px; }
+.prime-import ul:empty { display: none; }
+.prime-import label { display: inline-flex; align-items: center; margin-bottom: 12px; cursor: pointer; }
+.prime-import label:focus-within { outline: 2px solid light-dark(#ab572c, #f3986d); outline-offset: 2px; }
+.prime-import .is-error { color: light-dark(#9e432e, #ff9a82); }
+
+/* Out of sight but still reachable with the keyboard: its label is the button. */
+.prime-import input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
 .roku-message,
 .page-error {
   min-height: 18px;

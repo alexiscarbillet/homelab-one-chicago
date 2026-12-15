@@ -1,3 +1,5 @@
+import { readPrimeSeasonPage } from "/prime-page.js";
+
 const pageError = document.querySelector("#page-error");
 const nextHeading = document.querySelector("#next-heading");
 const nextDetails = document.querySelector("#next-details");
@@ -6,6 +8,15 @@ const launchRokuButton = document.querySelector("#launch-roku");
 const rokuPlayPauseButton = document.querySelector("#roku-play-pause");
 const rokuMessage = document.querySelector("#roku-message");
 const rokuNote = document.querySelector("#roku-note");
+const autoplayBox = document.querySelector("#autoplay");
+const autoplayOn = document.querySelector("#autoplay-on");
+const autoplayStatus = document.querySelector("#autoplay-status");
+const autoplayStop = document.querySelector("#autoplay-stop");
+const primeImport = document.querySelector("#prime-import");
+const primeImportCount = document.querySelector("#prime-import-count");
+const primeImportFiles = document.querySelector("#prime-import-files");
+const primeImportResults = document.querySelector("#prime-import-results");
+const primeImportNext = document.querySelector("#prime-import-next");
 const overallCount = document.querySelector("#overall-count");
 const overallBar = document.querySelector("#overall-bar");
 const seriesProgress = document.querySelector("#series-progress");
@@ -192,8 +203,9 @@ async function launchOnRoku(button, episode) {
   try {
     const result = await request("/api/roku/launch", {
       method: "POST",
-      body: JSON.stringify({ episodeId: episode.id })
+      body: JSON.stringify({ episodeId: episode.id, autoplay: autoplayOn.checked })
     });
+    await updateAutoplay();
     rokuMessage.textContent = result.episodeRequested
       ? `Asked ${result.channelName} to open ${episode.seriesName} ${episodeCode(episode)}. If it stays on its home screen, select the episode on your TV.`
       : `${result.channelName} opened on Roku. Select the episode on your TV.`;
@@ -204,6 +216,117 @@ async function launchOnRoku(button, episode) {
   } finally {
     button.disabled = false;
   }
+}
+
+// Autoplay runs on the server: closing this page does not stop it.
+
+let autoplayTimer = null;
+let followed = null;
+
+const minutes = (seconds) => `${Math.floor(seconds / 60)} min`;
+
+function autoplayText(state) {
+  if (!state.active) return state.message ?? "";
+  const { label } = state.episode;
+  if (state.phase === "starting") return `Waiting for ${label} to start on the TV…`;
+  if (state.phase === "countdown") return `${label} is finished. ${state.next.label} starts in ${state.nextInSeconds} s.`;
+  const place = state.length ? `${minutes(state.seconds ?? 0)} of ${minutes(state.length)}` : minutes(state.seconds ?? 0);
+  return `${state.paused ? "Paused" : "Playing"}: ${label}, ${place}.`;
+}
+
+async function updateAutoplay() {
+  clearTimeout(autoplayTimer);
+  if (!roku.episodeLaunch) return;
+  const state = await request("/api/roku/autoplay");
+  const text = autoplayText(state);
+  if (autoplayStatus.textContent !== text) autoplayStatus.textContent = text;
+  autoplayStop.hidden = !state.active;
+  if (state.active) {
+    autoplayTimer = setTimeout(() => updateAutoplay().catch(() => {}), state.phase === "countdown" ? 1000 : 5000);
+  }
+  // An episode just ended: it is now marked as watched.
+  const current = state.active ? `${state.episode.id} ${state.phase === "countdown"}` : null;
+  const changed = followed !== null && followed !== current;
+  followed = current;
+  if (changed) await refresh();
+}
+
+autoplayOn.checked = localStorage.getItem("autoplay") === "1";
+autoplayOn.addEventListener("change", () => {
+  localStorage.setItem("autoplay", autoplayOn.checked ? "1" : "0");
+});
+
+autoplayStop.addEventListener("click", async () => {
+  try {
+    await request("/api/roku/autoplay/stop", { method: "POST" });
+    await updateAutoplay();
+  } catch (error) {
+    pageError.textContent = error.message;
+  }
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) updateAutoplay().catch(() => {});
+});
+
+// Prime Video season pages
+
+const seriesName = (key) => progress.series.find((series) => series.key === key)?.name ?? key;
+
+async function importSeasonPage(file) {
+  const { listed, ...season } = readPrimeSeasonPage(await file.text());
+  const result = await request("/api/prime-video/season", { method: "PUT", body: JSON.stringify(season) });
+  const notes = [];
+  if (listed > season.episodes.length) {
+    notes.push(`the page lists ${listed} episodes but only ${season.episodes.length} were loaded: scroll to the end and save it again`);
+  }
+  if (result.unknown.length > 0) notes.push(`not in this list: episode ${result.unknown.join(", ")}`);
+  if (listed !== result.inCatalog) {
+    notes.push(`Prime has ${listed} episodes and this app ${result.inCatalog}: check that the numbers match`);
+  }
+  return `${seriesName(season.series)} season ${season.season}: ${result.saved} links saved${notes.length ? ` (${notes.join("; ")})` : ""}.`;
+}
+
+primeImportFiles.addEventListener("change", async () => {
+  primeImportResults.replaceChildren();
+  primeImportFiles.disabled = true;
+  for (const file of primeImportFiles.files) {
+    const line = makeElement("li", "", `${file.name}…`);
+    primeImportResults.append(line);
+    try {
+      line.textContent = await importSeasonPage(file);
+    } catch (error) {
+      line.textContent = `${file.name}: ${error.message}`;
+      line.className = "is-error";
+    }
+  }
+  primeImportFiles.value = "";
+  primeImportFiles.disabled = false;
+  await refresh().catch((error) => { pageError.textContent = error.message; });
+});
+
+// The seasons to save next, in viewing order. An imported page links to its show's other seasons.
+async function renderPrimeImport() {
+  primeImport.hidden = !roku.episodeLaunch;
+  if (!roku.episodeLaunch) return;
+  const left = episodes.filter(({ watchedAt }) => !watchedAt);
+  const missing = left.filter(({ primeVideoId }) => !primeVideoId);
+  primeImportCount.textContent = `· ${left.length - missing.length} of ${left.length} episodes left to watch`;
+  const { seasons } = await request("/api/prime-video/seasons");
+  const wanted = [...new Map(missing.map(({ series, season }) => [`${series} ${season}`, { series, season }])).values()];
+  primeImportNext.replaceChildren(wanted.length ? "Next seasons to save: " : "Every episode left to watch has its link.");
+  wanted.slice(0, 6).forEach(({ series, season }, index) => {
+    const text = `${seriesName(series)} ${season}`;
+    const known = seasons.find((item) => item.series === series && item.season === season);
+    const item = makeElement(known ? "a" : "span", "", text);
+    if (known) {
+      item.href = `https://www.primevideo.com/detail/${known.contentId}`;
+      item.target = "_blank";
+      item.rel = "noopener noreferrer";
+    }
+    primeImportNext.append(index ? ", " : "", item);
+  });
+  if (wanted.length > 6) primeImportNext.append(` and ${wanted.length - 6} more`);
 }
 
 async function editPrimeVideoLink(episode) {
@@ -419,6 +542,8 @@ async function refresh() {
   renderPosition();
   launchRokuButton.disabled = !rokuConfig.configured || !progress.nextEpisode;
   rokuPlayPauseButton.hidden = !rokuConfig.configured;
+  autoplayBox.hidden = !rokuConfig.episodeLaunch;
+  await renderPrimeImport();
   const opensEpisode = rokuConfig.episodeLaunch && Boolean(progress.nextEpisode?.primeVideoId);
   if (!rokuConfig.configured) {
     launchRokuButton.textContent = "Configure Roku to launch";
@@ -433,7 +558,7 @@ async function refresh() {
   rokuNote.textContent = opensEpisode
     ? `Roku asks ${rokuConfig.channelName} to open this episode.`
     : rokuConfig.episodeLaunch
-      ? "Roku opens the channel. Add this episode's Prime Video link in the list below to open it directly."
+      ? "Roku opens the channel. Import this season under Prime Video links, below, to open the episode directly."
       : "Roku opens the configured channel; choose the episode on your TV.";
 }
 
@@ -495,7 +620,7 @@ for (const filter of [seriesFilter, statusFilter]) {
 }
 searchFilter.addEventListener("input", renderEpisodes);
 
-refresh().catch((error) => {
+refresh().then(updateAutoplay).catch((error) => {
   pageError.textContent = `Unable to load the watch list: ${error.message}`;
   catalogStatus.textContent = "Unable to load catalog";
 });

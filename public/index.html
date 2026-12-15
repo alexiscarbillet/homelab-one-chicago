@@ -57,6 +57,11 @@
           <p class="roku-note" id="roku-note">
             Roku opens the configured channel; choose the episode on your TV.
           </p>
+          <div class="autoplay" id="autoplay" hidden>
+            <label><input type="checkbox" id="autoplay-on"> <span>Then play the next ones automatically</span></label>
+            <span class="autoplay-status" id="autoplay-status" role="status"></span>
+            <button class="button button-quiet" id="autoplay-stop" type="button" hidden>Stop autoplay</button>
+          </div>
         </section>
         <p class="roku-message" id="roku-message" role="status" aria-live="polite"></p>
 
@@ -93,6 +98,16 @@
             </div>
             <button class="button button-quiet" id="reset-progress" type="button" hidden>Reset progress</button>
           </div>
+
+          <details class="prime-import" id="prime-import" hidden>
+            <summary>Prime Video links <span id="prime-import-count"></span></summary>
+            <p>One saved page gives the links of a whole season. Open the season on primevideo.com, scroll to its
+              last episode, save the page (Ctrl+S, “HTML only”), then choose the saved files here. Files stay in this browser.</p>
+            <label class="button button-roku">Import season pages
+              <input type="file" id="prime-import-files" accept=".html,.htm,text/html" multiple></label>
+            <ul id="prime-import-results" role="status"></ul>
+            <p id="prime-import-next"></p>
+          </details>
 
           <div class="filters">
             <label>

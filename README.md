@@ -20,6 +20,8 @@ locally maintained map of crossover events.
   Video, an episode with a saved link is opened directly (see "Prime Video
   episodes"); otherwise select the listed episode on the TV. A Pause / resume
   button sends the Roku Play key, the only remote key the app uses.
+- Play the next episodes automatically, in the household's order (see
+  "Autoplay").
 - Expose application, database, and Roku ECP health at `/metrics` (on
   `METRICS_PORT` when set), and
   `/healthz` for the HTTP/database health check.
@@ -99,19 +101,42 @@ settings > Control by mobile apps*.
 ### Prime Video episodes
 
 With `ROKU_CHANNEL_ID=13` (Prime Video; check it with
-`curl http://<roku>:8060/query/apps`), each episode gets an "Add Prime Video
-link" button. Paste the link copied from the episode's share button. The app
-keeps only Amazon's content ID and "Play on Roku" sends
+`curl http://<roku>:8060/query/apps`), "Prime Video links" imports a whole
+season at once: open the season on primevideo.com, scroll to its last episode,
+save the page (Ctrl+S, "HTML only") and choose the file. The browser reads it
+(`public/prime-page.js`) and sends only the episode numbers, Amazon IDs and
+lengths. Once a show has one imported season, the app links to its other ones.
+A single link can also be pasted with "Add Prime Video link". "Play on Roku" sends
 `/launch/13?contentID=<id>&mediaType=episode`. Without a link, the button opens
 the channel as before.
 
 - TVMaze does not know Amazon's IDs and Amazon has no public catalog API, so
-  the links are added by hand. They survive `npm run sync`.
+  the app never fetches anything from Prime Video: you save the pages. The links
+  survive `npm run sync`.
+- Episodes are matched by season and number, not title (the page is in your
+  language). The import says when Prime and TVMaze count differently.
 - Amazon does not document this launch. Roku answers "OK" even when the channel
   ignores the ID, so the app cannot tell whether the episode started. A link to a season
   opens the season at best.
 - An ID from another country's catalog, or an episode outside the
   subscription, does not play.
+
+### Autoplay
+
+With "Then play the next ones automatically", the app follows the episode it
+launched (`src/autoplay.js`, a request to the Roku every 5 seconds). At its end
+it marks the episode as watched and opens the next one after a 15-second
+countdown that can be cancelled.
+
+- The Roku reports a position but no episode and no length. The length comes
+  from the imported page; an episode with a pasted link only ends when Prime
+  Video moves on by itself.
+- A pause waits as long as needed. Leaving Prime Video, starting another video
+  or turning the TV off ends autoplay, and nothing opens.
+- It also stops, and says why, before an episode without a link, before a
+  crossover part of another show, and after four episodes in a row.
+- It runs on the server, in memory: closing the page does not stop it,
+  restarting the app does.
 
 ## Sign-in
 
